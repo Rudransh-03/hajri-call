@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hajri Call: pitch deck</title>
+<style>
+  @font-face { font-family: "Noto Sans Devanagari"; src: url("../../public/fonts/NotoSansDevanagari-Variable.ttf") format("truetype"); font-weight: 100 900; unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+  @page { size: 13.333in 7.5in; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #e7e5e4; }
+  body { font-family: "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c1917; }
+  .slide { width: 13.333in; height: 7.5in; padding: 0.55in 0.7in 0.5in; background: #fffdf8; position: relative; overflow: hidden; page-break-after: always; break-after: page; margin: 0 auto 0.3in; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  @media print { html, body { background: #fffdf8; } .slide { margin: 0; } }
+  .num { position: absolute; right: 0.7in; bottom: 0.3in; font-size: 11pt; color: #78716c; }
+  .brand { position: absolute; left: 0.7in; bottom: 0.3in; font-size: 11pt; color: #78716c; }
+  h1 { font-size: 30pt; margin: 0 0 0.12in; line-height: 1.15; }
+  h2 { font-size: 24pt; margin: 0 0 0.18in; color: #9a3412; line-height: 1.2; }
+  h3 { font-size: 14pt; margin: 0.08in 0 0.06in; }
+  p, li { font-size: 13.5pt; line-height: 1.42; margin: 0 0 0.07in; }
+  ul, ol { margin: 0.02in 0 0.1in; padding-left: 0.28in; }
+  .small, .small li, .small p { font-size: 11.5pt; }
+  .xs, .xs li, .xs p, .xs td, .xs th { font-size: 10.5pt; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4in; }
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.3in; }
+  .box { border: 1.5px solid #d6d3d1; border-radius: 10px; padding: 0.14in 0.18in; background: #fff; }
+  .accent { color: #9a3412; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #d6d3d1; padding: 5px 8px; text-align: left; vertical-align: top; font-size: 11.5pt; line-height: 1.35; }
+  th { background: #f5f5f4; }
+  .title { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+  .tag { font-size: 18pt; color: #44403c; margin: 0.1in 0 0.3in; }
+  .src { font-size: 9.5pt; color: #57534e; margin-top: 0.08in; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide">
+  <div class="title">
+    <p class="accent" style="font-size:14pt;margin:0">Scaler × Wispr Flow · "India Runs on Voice" · Round 2 · Theme: Livelihoods and small business</p>
+    <h1 style="font-size:46pt;margin-top:0.15in">Hajri Call (हाज़िरी कॉल)</h1>
+    <p class="tag">A work diary you speak, for India's construction workers.<br>"Bolo, aur aapka kaam darj ho jaaye." (Speak, and your work gets recorded.)</p>
+    <p>A worker who cannot read and owns only a basic phone gets a short Hindi call every week. He says how many days he worked, at which site and for which contractor. The system reads it back and saves it only after he says "haan". At 90 days of construction work in the last 12 months, Hajri Call produces his <b>self-declaration of 90 days of work</b>, the document a state construction welfare board (BOCW) needs for a labour card.</p>
+    <p><b>Speech is the core interaction.</b> Wispr Flow's speech-to-text API is the primary engine that turns his Hindi answers into text.</p>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">1</span>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide">
+  <h2>The problem: workers can't prove 90 days of work, so they lose their welfare benefits</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li>Construction workers aged 18–60 with <b>90+ days of construction work in the last 12 months</b> can register with their state welfare board (BOCW Act, Sec. 12). The proof is needed again at every yearly renewal.</li>
+        <li>The 90-day certificate is <b>"a leading cause of exclusion"</b>. Employers, contractors, unions or officials must attest it. Contractors refuse because engagements are short, they don't remember, or they fear compliance trouble.</li>
+        <li>Hardest hit: <b>labour-chowk, short-term and multi-contractor workers</b>, who are exactly the people with no single employer to sign.</li>
+        <li>Without NGO help, workers pay cyber cafés to apply, and rejected applications waste that money. One Bengaluru worker tried for nearly 5 years.</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li><b>5.65 crore</b> workers registered and <b>₹1.12 lakh crore</b> cess collected (July 2024), with about <b>₹66,000 crore unspent</b>.</li>
+        <li>Delhi + UP + Haryana have more than <b>1 crore</b> construction workers but only about <b>24 lakh</b> active cards.</li>
+        <li>The paper system is also easy to fake: Delhi ACB probe into <b>₹900 crore</b> of ghost registrations; Punjab found <b>217 workers registered on one phone number</b>; Karnataka found <b>1.5 lakh bogus cards</b>.</li>
+        <li><b>The fix is already known.</b> Experts (Indus Action) recommend a digital work diary with peer references and employer confirmation. Their version assumes a smartphone, and these workers don't have one.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="src">Sources: Indus Action, Innovations for Construction Worker Validation Protocols (2024/25); IDR; Citizen Matters; schemesandentitlements.org; ThePrint/ANI (Nov 2022); The Tribune; Deccan Herald; CAG audit report 2024 Ch. 2.</p>
+  <span class="brand">Hajri Call</span><span class="num">2</span>
+</section>
+
+<!-- 3. Solution -->
+<section class="slide">
+  <h2>The solution: that expert-recommended work diary, delivered over a normal phone call</h2>
+  <div class="cols">
+    <div>
+      <ol class="small">
+        <li><b>Join with a missed call</b> (free for the worker). We call back, ask consent (DPDP), then his name, father's name, age, village and state, one question at a time. Under 18 is refused and nothing is stored. At most 3 workers can share one phone.</li>
+        <li><b>A weekly 60–90 second Hindi call</b> at the time he chose: "Is hafte aapne kitne din kaam kiya?" Then site, contractor, construction or not, and work type.</li>
+        <li><b>Read-back, then save only on "haan".</b> "Is hafte: 6 din, Bailey Road site, Sharma thekedar, chunai ka kaam. Sahi hai?" On "na" he corrects just that field.</li>
+        <li><b>At 90 days:</b> "Badhai ho! Aapke 90 din poore ho gaye." He hears a summary, says "haan", and gets a 6-character code, read out twice.</li>
+        <li><b>At the CSC / cyber café:</b> the operator enters the code and prints the Hindi + English declaration with a QR code. The worker adds his thumb impression and the operator uploads it with the board's own form. An inspector scans the QR to see the real call record.</li>
+      </ol>
+    </div>
+    <div>
+      <div class="box">
+        <h3>Example: Ramesh Kumar, mason, Patna</h3>
+        <p class="small">Ramesh has 84 counted days. This week he says "chhe din, Bailey Road wali site, Sharma thekedar, chunai". Suresh and Ali logged the same site and work type, so the week is <b>co-worker confirmed</b>. He reaches 90, the call reads him code <b>HJ7K2P</b>, and the CSC prints his declaration.</p>
+      </div>
+      <h3 style="margin-top:0.2in">Why voice, and not an app</h3>
+      <ul class="small">
+        <li>Many workers can't read or type; voice is the only interface that works for them.</li>
+        <li>Basic feature phones: no app, no data plan, no OTP typing.</li>
+        <li>Hindi speech in, a legal document out. Rule-based Hindi parsing covers dialect number words ("dui", "chhah"), ranges ("teen-chaar") and Devanagari digits.</li>
+      </ul>
+    </div>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">3</span>
+</section>
+
+<!-- 4. Who it's for -->
+<section class="slide">
+  <h2>Who it's for, and how many people could use it</h2>
+  <div class="cols">
+    <div>
+      <h3>Users</h3>
+      <ul>
+        <li><b>Workers:</b> masons, helpers and labourers, especially labour-chowk and multi-contractor workers who can't get an employer signature.</li>
+        <li><b>CSC / cyber-café operators:</b> print the declaration from a code; read-only.</li>
+        <li><b>Partner organisations:</b> NGOs and unions doing BOCW registration use the dashboard to track progress and flags.</li>
+        <li><b>Board inspectors:</b> scan the QR code and check the call record.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Size</h3>
+      <ul>
+        <li><b>5.65 crore</b> workers are already registered and must prove 90 days again at every renewal, so the use repeats every year.</li>
+        <li>Unregistered workers are a large gap on top: Delhi + UP + Haryana alone have &gt;1 crore workers vs ~24 lakh active cards.</li>
+        <li><b>First segment:</b> construction workers in Bihar. The Bihar BOCW portal explicitly accepts a "self-declaration letter (with nature of work)" in place of a 90-day certificate.</li>
+        <li>CAG's audit says a self-certificate "should contain full details of the sites, employer and number of days of work". Our declaration contains exactly those fields.</li>
+      </ul>
+    </div>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">4</span>
+</section>
+
+<!-- 5. Trust -->
+<section class="slide">
+  <h2>Why it's trustworthy: hard to fake, easy to check</h2>
+  <div class="cols">
+    <div>
+      <h3>Trust level on every week</h3>
+      <ul class="small">
+        <li><b>Contractor confirmed:</b> a trusted contractor phone (named by 3+ unrelated workers) said "haan" on a short names-only call.</li>
+        <li><b>Co-worker confirmed:</b> 2+ <i>independent</i> workers logged the same site, overlapping week and matching work type.</li>
+        <li><b>Self-declared:</b> everything else, legally the same as today's self-declaration.</li>
+      </ul>
+      <p class="small">The declaration shows the day count at each level. <b>The system never decides eligibility; the board officer does.</b></p>
+      <h3>Independence rules</h3>
+      <p class="small">Different phones; no voice match between them; not onboarded within 10 minutes from the same referral source; not in a closed cluster (3+ workers who only confirm each other, all joined in the same week).</p>
+    </div>
+    <div>
+      <table class="xs">
+        <tr><th>Fraud pattern</th><th>What Hajri Call does</th></tr>
+        <tr><td>Middleman registers many people on one phone (Punjab: 217)</td><td>4th worker on a phone is blocked and flagged</td></tr>
+        <tr><td>One person answers for many "workers"</td><td>Same voiceprint on 2+ workers is flagged; their confirmations stop counting</td></tr>
+        <tr><td>"Register today, claim 90 days"</td><td>Only the current and previous week can be logged, so 90 days takes 13+ real weeks</td></tr>
+        <tr><td>Fake site or ring of friends</td><td>Unestablished sites and closed clusters can't give co-worker confirmation</td></tr>
+        <tr><td>Fake contractor number</td><td>Used only when named by 3+ unrelated workers and not a worker's phone</td></tr>
+        <tr><td>Inflated days; same person on two numbers; CSC misuse</td><td>Flags for 7-day streaks, duplicates (one declaration only), and a code opened from 5+ IPs</td></tr>
+      </table>
+      <p class="xs" style="margin-top:0.08in"><b>Honest residual risk:</b> three or more real people lying together for months can't be fully detected remotely. The QR record helps inspectors target checks.</p>
+    </div>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">5</span>
+</section>
+
+<!-- 6. Dependencies -->
+<section class="slide">
+  <h2>What it depends on, and what happens if a service gets costly or stops</h2>
+  <table class="small">
+    <tr><th style="width:22%">Dependency</th><th style="width:20%">Used for</th><th>If it gets costly or goes down</th></tr>
+    <tr><td><b>Wispr Flow API</b></td><td>Hindi speech-to-text (primary)</td><td>Automatic fallback in the same turn: Sarvam STT (₹30 per hour of audio) → browser speech recognition or Twilio's built-in speech → keypad/typed input. Longer term: Bhashini (government, free) or open models.</td></tr>
+    <tr><td><b>LLM (Gemini or Sarvam)</b></td><td>Turn an answer into fields</td><td>Built-in rule-based Hindi parser, free and always on. The app already runs entirely on it with no keys.</td></tr>
+    <tr><td><b>Text-to-speech</b></td><td>Speak the prompts</td><td>Telephony voice (Twilio &lt;Say&gt; hi-IN) or the browser voice; pre-recorded prompt audio, since the script is fixed.</td></tr>
+    <tr><td><b>Telephony</b> (Twilio demo → Exotel/Plivo in India)</td><td>Calls and missed calls</td><td>Any SIP/telephony provider; the browser simulator for assisted sign-up at a partner's desk.</td></tr>
+    <tr><td><b>SMS</b> (DLT-registered)</td><td>Send the code</td><td>The code is already read aloud twice on the call.</td></tr>
+    <tr><td><b>Voice match</b> (open-source model on our server)</td><td>Fraud signals only</td><td>All rules still run without it; it only adds flags and is never a hard block.</td></tr>
+  </table>
+  <p style="margin-top:0.16in"><b>Cost per worker to reach 90 days (estimate):</b> about 13–18 weekly calls of ~1.5 minutes, plus sign-up and retries. Indian telephony ~₹0.5–1/min + speech-to-text ~₹0.5/min + text-to-speech ~₹0.5/call ≈ <b>₹35–60 per worker</b>, for a document that unlocks accident cover, children's scholarships and pension. The worker never pays.</p>
+  <p class="small">The whole app also starts with <b>no keys at all</b> (<code>docker compose up</code>): typed or browser-speech input, the rule parser and seeded data. Every key is optional and shows "key not set — using fallback".</p>
+  <span class="brand">Hajri Call</span><span class="num">6</span>
+</section>
+
+<!-- 7. Launch plan -->
+<section class="slide">
+  <h2>Launch plan: how we reach the first users and grow</h2>
+  <div class="cols">
+    <div>
+      <h3>Phase 1: Bihar, first 3 months</h3>
+      <ul class="small">
+        <li>Partner with one organisation already doing BOCW registration in Patna. Its field staff sign workers up with a missed call at labour chowks.</li>
+        <li>Cement-company mason meets: UltraTech alone engages 20 lakh+ masons and contractors. A mason brings his whole crew.</li>
+        <li>Co-worker confirmation makes workers invite each other: your days are confirmed faster when your co-workers are on Hajri Call too.</li>
+        <li>Every worker gets a referral-source tag, so we know which channel works and can switch off a bad one.</li>
+      </ul>
+      <h3>Phase 2: more states</h3>
+      <p class="small">Add Odisha and other self-declaration states (per-state rules are configuration). Add the contractor-certificate mode for states that need an employer signature.</p>
+      <h3>Phase 3: boards</h3>
+      <p class="small">Offer the confirmed-record feed to welfare boards for renewals. This is optional and not a dependency.</p>
+    </div>
+    <div>
+      <h3>Funding</h3>
+      <p class="small">CSR (Companies Act Sec. 135 mandates 2% CSR spend, and worker welfare qualifies) and foundations. <b>We never charge the worker.</b> At ₹35–60 per worker (estimate), one lakh workers cost about ₹35–60 lakh.</p>
+      <h3>Metrics we will report</h3>
+      <ul class="small">
+        <li>Workers enrolled, by referral source</li>
+        <li>% of workers reaching 90 days</li>
+        <li>Declarations printed at CSCs</li>
+        <li>Applications approved (self-reported plus partner-verified)</li>
+        <li>Fraud flags per 1,000 workers</li>
+      </ul>
+      <h3>Why now</h3>
+      <p class="small">Indian-language speech AI got cheap (Wispr, Sarvam, Bhashini); MoLE has pushed self-certification since 2018; experts have published this exact protocol; boards face audit pressure over fake cards.</p>
+    </div>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">7</span>
+</section>
+
+<!-- 8. Privacy and risks -->
+<section class="slide">
+  <h2>Privacy, risks and honest limits</h2>
+  <div class="cols">
+    <div>
+      <h3>Privacy (DPDP)</h3>
+      <ul class="small">
+        <li>Consent is the first question of the first call; "na" stores nothing except a do-not-call mark.</li>
+        <li>No Aadhaar is stored. The board's own form does the Aadhaar OTP.</li>
+        <li>Phone numbers are masked everywhere except the worker's own page and the printed declaration. The public QR page shows only initials and the last 4 digits.</li>
+        <li>Raw audio is kept separately for at most 12 months; only a voice vector sits in the main database.</li>
+        <li>"Band karo" / "mera data hatao" on a call, or "Delete worker" on the dashboard, deletes personal data and keeps only anonymised counts.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Risks and how we handle them</h3>
+      <ul class="small">
+        <li><b>State rules differ:</b> per-state rules config; contractor-certificate mode; UP requires migrants to register offline.</li>
+        <li><b>Coordinated lying:</b> trust levels, independence rules, QR record for targeted inspection.</li>
+        <li><b>Funding:</b> a plan (CSR, foundations), not a signed deal yet.</li>
+        <li><b>Speech quality for rural accents:</b> Wispr must be validated on real samples; the system falls back to Sarvam automatically, and every answer is read back before saving.</li>
+        <li><b>Prototype simulations:</b> the missed-call number and SMS are simulated (SMS needs DLT registration); Twilio trial calls go only to verified numbers from a +1 caller ID; the 90-day demo uses clearly labelled time travel.</li>
+        <li>Voice matching over phone audio is imperfect, so it only raises flags and never blocks.</li>
+      </ul>
+    </div>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">8</span>
+</section>
+
+<!-- 9. What's built -->
+<section class="slide">
+  <h2>What is built (27–30 Nov), and how a judge can run it</h2>
+  <div class="cols">
+    <div>
+      <ul class="small">
+        <li><b>One command:</b> <code>docker compose up</code>, then open http://localhost:3000. No <code>.env</code> needed. The landing page shows a provider panel with which services are active and which use a fallback.</li>
+        <li><b>/call:</b> phone simulator. Missed-call sign-up, or "Call as existing worker". Push-to-talk (Wispr through our server; the key never reaches the browser), browser speech, or typed input. Each turn shows which engine heard it.</li>
+        <li><b>/dashboard</b> and <b>/worker/[id]:</b> progress to 90, trust-level mix, sites, flags, full call transcripts.</li>
+        <li><b>/csc</b> → <b>/declaration/[code]</b> (A4 Hindi + English print with QR) → <b>/verify/[code]</b> (public, masked).</li>
+        <li><b>/demo:</b> clearly labelled time travel and fraud triggers (4th worker on a phone, same voice on two numbers).</li>
+        <li><b>Real phone calls</b> through Twilio when keys and a public URL are set (record → Wispr; Twilio speech or keypad as fallback).</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Engineering</h3>
+      <ul class="small">
+        <li>Next.js 15 + TypeScript strict + SQLite; one call engine shared by the browser and phone paths; the dialog is a pure state machine.</li>
+        <li>Wispr Flow API called server-side with <code>language: ["hi"]</code> and the worker's known site and contractor names as <code>dictionary_context</code>.</li>
+        <li>Hundreds of unit and integration tests (number parser, week rules, trust, fraud, dialog) plus a Playwright smoke test of a full typed call and an HTTP end-to-end script.</li>
+        <li>Built entirely by voice: every prompt to the coding agents was dictated through Wispr Flow.</li>
+      </ul>
+    </div>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">9</span>
+</section>
+
+<!-- 10. Links -->
+<section class="slide">
+  <div class="title">
+    <h2>Demo, repository and team</h2>
+    <p><b>Demo video (≤ 3 min):</b> <span id="video-link">link added at submission</span></p>
+    <p><b>Public repository:</b> <span id="repo-link">link added at submission</span> (run <code>docker compose up</code>; no keys needed)</p>
+    <p><b>Team:</b> Rudransh (builder), building by voice with Wispr Flow and Claude Code.</p>
+    <p style="margin-top:0.3in" class="tag">"Bolo, aur aapka kaam darj ho jaaye." Speak, and your work gets recorded.</p>
+  </div>
+  <span class="brand">Hajri Call</span><span class="num">10</span>
+</section>
+
+</body>
+</html>
