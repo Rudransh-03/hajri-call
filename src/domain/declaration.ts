@@ -186,8 +186,13 @@ export function buildSnapshot(workerId: string, stateArg?: StateCode): Declarati
     .prepare('SELECT type, severity, detail FROM flags WHERE worker_id = ? AND resolved_at IS NULL ORDER BY created_at ASC')
     .all(workerId) as { type: string; severity: string; detail: string | null }[];
   const calls = db
-    .prepare(`SELECT COUNT(*) AS n, MIN(started_at) AS first, MAX(started_at) AS last FROM calls WHERE worker_id = ? AND outcome = 'completed'`)
-    .get(workerId) as { n: number; first: string | null; last: string | null };
+    // The call that is generating this declaration is still in progress, but its week is already saved,
+    // so count every call that produced a saved entry as well as completed ones.
+    .prepare(
+      `SELECT COUNT(*) AS n, MIN(started_at) AS first, MAX(started_at) AS last FROM calls
+        WHERE worker_id = ? AND (outcome = 'completed' OR id IN (SELECT call_id FROM entries WHERE worker_id = ? AND status = 'saved'))`,
+    )
+    .get(workerId, workerId) as { n: number; first: string | null; last: string | null };
 
   return {
     v: 1,
