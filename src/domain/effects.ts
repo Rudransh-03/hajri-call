@@ -22,6 +22,7 @@ type SaveEntry = Extract<Effect, { type: 'saveEntry' }>;
 type CreateWorker = Extract<Effect, { type: 'createWorker' }>;
 type LinkPhone = Extract<Effect, { type: 'linkPhone' }>;
 type DeleteWorker = Extract<Effect, { type: 'deleteWorker' }>;
+type ContractorAnswer = Extract<Effect, { type: 'contractorAnswer' }>;
 
 class EffectError extends Error {}
 
@@ -305,6 +306,77 @@ export function deleteWorker(e: DeleteWorker): EffectResult {
   return { type: 'deleteWorker', ok: true, message: 'Personal data deleted; anonymised day counts kept' };
 }
 
+// ───────────────────────── contractorAnswer (§4.7, E37, F14; added by agent B) ─────────────────────────
+
+/** F14: a contractor who disputed > 50% of all names read to him (at least 3) is unreliable. */
+export const F14_MIN_NAMES = 3;
+
+export function contractorAnswer(e: ContractorAnswer): EffectResult {
+  const db = getDb();
+  const c = db.prepare('SELECT id, name_latin, name_spoken, unreliable FROM contractors WHERE id = ?').get(e.contractorId) as
+    | { id: string; name_latin: string | null; name_spoken: string | null; unreliable: number | null }
+    | undefined;
+  if (!c) fail('Contractor not found');
+  if (!db.prepare('SELECT 1 FROM sites WHERE id = ?').get(e.siteId)) fail('Site not found');
+  const confirmed = [...new Set(e.confirmedWorkerIds ?? [])];
+  const disputed = [...new Set(e.disputedWorkerIds ?? [])].filter((w) => !confirmed.includes(w));
+  const at = now().toISOString();
+  const cName = c.name_latin || c.name_spoken || 'Contractor';
+  db.transaction(() => {
+    const clear = db.prepare('DELETE FROM contractor_confirmations WHERE contractor_id = ? AND site_id = ? AND week_start = ? AND worker_id = ?');
+    const ins = db.prepare(
+      'INSERT INTO contractor_confirmations(id, contractor_id, site_id, week_start, worker_id, answer, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    for (const w of confirmed) {
+      clear.run(e.contractorId, e.siteId, e.weekStart, w);
+      ins.run(newId(), e.contractorId, e.siteId, e.weekStart, w, 'yes', at);
+    }
+    for (const w of disputed) {
+      clear.run(e.contractorId, e.siteId, e.weekStart, w);
+      ins.run(newId(), e.contractorId, e.siteId, e.weekStart, w, 'disputed', at);
+    }
+  })();
+  // Only a "yes" from a trusted phone upgrades (trust.relevelSiteWeek); a dispute never deletes the entry (E37).
+  recompute(e.siteId, e.weekStart);
+
+  const totals = db
+    .prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN answer = 'disputed' THEN 1 ELSE 0 END) AS d FROM contractor_confirmations WHERE contractor_id = ?`)
+    .get(e.contractorId) as { n: number; d: number | null };
+  const wasUnreliable = c.unreliable === 1;
+  let unreliable = wasUnreliable;
+  if (!wasUnreliable && totals.n >= F14_MIN_NAMES && (totals.d ?? 0) / totals.n > 0.5) {
+    unreliable = true;
+    db.prepare('UPDATE contractors SET unreliable = 1 WHERE id = ?').run(e.contractorId);
+    raiseFlag({
+      type: 'contractor_unreliable',
+      severity: 'warn',
+      siteId: e.siteId,
+      detail: `${cName} disputed ${totals.d}/${totals.n} names read to him (F14); his disputes no longer raise flags`,
+    });
+  }
+  let flagged = 0;
+  if (!unreliable) {
+    const site = db.prepare('SELECT name_latin, name_spoken FROM sites WHERE id = ?').get(e.siteId) as { name_latin: string | null; name_spoken: string | null };
+    const entryOf = db.prepare(`SELECT id FROM entries WHERE worker_id = ? AND site_id = ? AND week_start = ? AND status = 'saved' LIMIT 1`);
+    for (const w of disputed) {
+      const entry = entryOf.get(w, e.siteId, e.weekStart) as { id: string } | undefined;
+      const f = raiseFlag({
+        type: 'contractor_disputed',
+        severity: 'warn',
+        workerId: w,
+        siteId: e.siteId,
+        entryId: entry?.id ?? null,
+        detail: `${cName} said this worker did not work at ${site.name_latin || site.name_spoken} in the week of ${shortLabel(e.weekStart)}; entry kept for review (E37)`,
+      });
+      if (f) flagged++;
+    }
+  }
+  let message = `${cName}: ${plural(confirmed.length, 'name')} confirmed, ${disputed.length} disputed`;
+  if (unreliable && !wasUnreliable) message += ' · marked unreliable (F14)';
+  else if (unreliable && disputed.length) message += ' · disputes ignored (F14)';
+  return { type: 'contractorAnswer', ok: true, message, data: { confirmed: confirmed.length, disputed: disputed.length, flagged, unreliable } };
+}
+
 // ───────────────────────── dispatcher ─────────────────────────
 
 function applyOne(effect: Effect): EffectResult {
@@ -355,13 +427,18 @@ function applyOne(effect: Effect): EffectResult {
     }
     case 'deleteWorker':
       return deleteWorker(effect);
+    case 'contractorAnswer':
+      return contractorAnswer(effect);
     case 'doNotCall': {
       const phone = normalizePhone(effect.phone) ?? effect.phone;
       db.prepare('INSERT OR IGNORE INTO do_not_call(phone, created_at) VALUES (?, ?)').run(phone, now().toISOString());
       return { type: 'doNotCall', ok: true, message: `${maskPhone(phone)} will not be called again` };
     }
     case 'setContractorConsent': {
-      const r = db.prepare('UPDATE workers SET contractor_call_consent = ? WHERE id = ?').run(effect.consent ? 1 : 0, effect.workerId);
+      // contractor_consent_asked_at: the weekly call asks this only once (§4.7; agent B).
+      const r = db
+        .prepare('UPDATE workers SET contractor_call_consent = ?, contractor_consent_asked_at = COALESCE(contractor_consent_asked_at, ?) WHERE id = ?')
+        .run(effect.consent ? 1 : 0, now().toISOString(), effect.workerId);
       if (r.changes === 0) fail('Worker not found');
       return {
         type: 'setContractorConsent',

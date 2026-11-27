@@ -14,16 +14,20 @@ import type {
   DialogContext,
   Effect,
   Extraction,
+  Flow,
   Intent,
   KnownSite,
+  MergeCandidate,
   NewWorker,
   PromptOut,
   SessionState,
   StepResult,
   TurnInput,
+  VoiceMatch,
   WeekLine,
   WorkType,
 } from '@/contracts';
+import { contractorStart, contractorStep } from './contractor';
 import { WORK_TYPES } from '@/contracts';
 import { extractRules, type WhichWrong } from './extract/rules';
 import { detectIntent } from './parse/intents';
@@ -34,6 +38,8 @@ import {
   latinName,
   matchContractor,
   matchSite,
+  MATCH_THRESHOLD,
+  nameSimilarity,
 } from './parse/names';
 import { hasDevanagari, latinText } from './parse/normalize';
 import { devaNumberWord } from './parse/numbers';
@@ -98,6 +104,18 @@ export interface Draft {
   state?: string | null;
   slot?: { day: number; time: string };
   noSite?: boolean;
+  // day 2
+  merge?: boolean; // §4.5 branch: "Kya aap pehle Hajri Call se jude the?" → haan
+  mergeTried?: boolean;
+  voice?: VoiceMatch; // worst voice-match seen on this call's turns (§9.4)
+  consentAsked?: boolean; // §4.7 contractor-consent question asked in this call
+  consentFor?: { contractorId: string; contractorName: string };
+  pendingTotal?: number; // counted total, held while the consent question is asked
+}
+
+/** Onboarding-like flows: plain onboarding, and the §4.5 merge branch (which falls back to onboarding). */
+function onb(s: SessionState): boolean {
+  return s.flow === 'onboarding' || s.flow === 'merge';
 }
 
 function D(s: SessionState): Draft {
@@ -248,6 +266,8 @@ function questionFor(s: SessionState, ctx: DialogContext): PromptOut[] {
     }
     case 'onboard_readback':
       return [onboardReadback(d)];
+    case 'contractor_consent':
+      return [P('contractor_consent', { contractor: d.consentFor?.contractorName ?? '' })];
     default:
       return [P(s.step)];
   }
@@ -266,7 +286,7 @@ function choicesFor(s: SessionState, ctx: DialogContext): Choice[] {
       return WHICH_WRONG_CHOICES;
     case 'week_site':
     case 'ask_current_site': {
-      const src = s.flow === 'onboarding' ? ctx.districtSites : ctx.knownSites;
+      const src = onb(s) ? ctx.districtSites : ctx.knownSites;
       const names = [...new Set(src.map((k) => k.siteNameLatin || k.siteName).filter(Boolean))];
       return names.slice(0, 6).map((n) => ({ value: n, label: n }));
     }
@@ -357,7 +377,10 @@ function toWeekLines(d: Draft): WeekLine[] {
 function saveEffect(s: SessionState, ctx: DialogContext, isConstruction: boolean, weekLines: WeekLine[]): Effect[] {
   const workerId = s.workerId ?? ctx.worker?.id;
   if (!workerId) return [];
-  return [{ type: 'saveEntry', workerId, weekStart: s.weekStart, isConstruction, lines: weekLines, channel: s.channel, callId: s.callId }];
+  const voice = D(s).voice;
+  return [
+    { type: 'saveEntry', workerId, weekStart: s.weekStart, isConstruction, lines: weekLines, channel: s.channel, callId: s.callId, ...(voice ? { voiceMatch: voice } : {}) },
+  ];
 }
 
 function summaryPrompt(s: SessionState, ctx: DialogContext, total: number): PromptOut {
@@ -381,6 +404,21 @@ function afterSave(s: SessionState, ctx: DialogContext, say: PromptOut[], effect
   const total = ctx.countedDaysExcludingWeek + weekCountedDays;
   const remaining = Math.max(0, TARGET_DAYS - total);
   say.push(remaining > 0 ? P('progress', { total, remaining }) : P('progress.done', { total }));
+  const d = D(s);
+  const ask = ctx.askContractorConsent;
+  if (ask && !d.consentAsked && (s.workerId || ctx.worker?.id)) {
+    // §4.7: ask once, after the save; the answer never affects this week's entry.
+    d.consentAsked = true;
+    d.consentFor = ask;
+    d.pendingTotal = total;
+    go(s, 'contractor_consent');
+    return result(s, ctx, say, effects);
+  }
+  return afterProgress(s, ctx, say, effects, total);
+}
+
+/** Eligibility path (§4.8) or goodbye, once progress has been spoken. */
+function afterProgress(s: SessionState, ctx: DialogContext, say: PromptOut[], effects: Effect[], total: number): StepResult {
   const age = ctx.worker?.age;
   if (total >= TARGET_DAYS && age != null && age >= 18 && age <= 60 && (s.workerId || ctx.worker?.id)) {
     say.push(P('eligible'), summaryPrompt(s, ctx, total));
@@ -459,7 +497,7 @@ function nextFix(s: SessionState, ctx: DialogContext, say: PromptOut[] = []): St
 function afterContractor(s: SessionState, ctx: DialogContext, say: PromptOut[] = []): StepResult {
   const d = D(s);
   if (d.fix) return nextFix(s, ctx, say);
-  if (s.flow === 'onboarding') {
+  if (onb(s)) {
     go(s, 'week_work_type');
     return result(s, ctx, say);
   }
@@ -477,7 +515,7 @@ function applySiteAnswer(s: SessionState, ctx: DialogContext, ext: Extraction, s
   const d = D(s);
   const name = (typeof ext.value === 'string' && ext.value.trim()) || extractSiteName(said);
   if (!name) return reask(s, ctx, 'text', [P('week_site.again')]);
-  if (s.flow === 'onboarding' && noCurrentSite(said)) {
+  if (onb(s) && noCurrentSite(said)) {
     // "abhi koi site nahi" → no current site
     d.noSite = true;
     d.lines = [];
@@ -581,6 +619,10 @@ function handleIntent(s: SessionState, ctx: DialogContext, intent: Intent | null
   if (!intent) return null;
   const d = D(s);
   const field = fieldForStep(s.step);
+  if (intent === 'code_request') {
+    if (s.flow !== 'weekly') return null;
+    return codeRequest(s, ctx);
+  }
   if (intent === 'stop_calls' || intent === 'delete_data') {
     if (s.step === 'confirm_delete_1' || s.step === 'confirm_delete_2') return null;
     if (s.step === 'consent') return finishDecline(s, ctx);
@@ -604,11 +646,42 @@ function handleIntent(s: SessionState, ctx: DialogContext, intent: Intent | null
   if (valueOk) return null;
   s.offTopicCount += 1;
   if (s.offTopicCount >= 2) {
-    if (s.flow === 'onboarding') s.draft = {};
+    if (onb(s)) s.draft = {};
     end(s, 'dropped');
     return result(s, ctx, [P('off_topic_end')]);
   }
   return result(s, ctx, [P('off_topic', { repeat_question: '' })]);
+}
+
+/** E34: "mera code" → read the latest code twice (regenerate if expired), then repeat the question. */
+function codeRequest(s: SessionState, ctx: DialogContext): StepResult {
+  const decl = ctx.latestDeclaration;
+  const workerId = s.workerId ?? ctx.worker?.id;
+  if (decl && !decl.expired) return result(s, ctx, [P('code_read', { code: decl.code })]);
+  if (decl && decl.expired && workerId) {
+    // The engine replaces code_pending with the new code (or declaration_failed).
+    return result(s, ctx, [P('code_pending')], [{ type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }]);
+  }
+  const total = ctx.countedDaysExcludingWeek;
+  const remaining = Math.max(0, TARGET_DAYS - total);
+  return result(s, ctx, [P('no_code'), remaining > 0 ? P('progress', { total, remaining }) : P('progress.done', { total })]);
+}
+
+/** §4.5 step 4: does the "last site / contractor" answer match one candidate's recent sites? */
+export function matchMergeCandidate(answer: string, candidates: MergeCandidate[]): { candidate: MergeCandidate; score: number } | null {
+  let best: { candidate: MergeCandidate; score: number } | null = null;
+  for (const c of candidates) {
+    for (const ls of c.lastSites) {
+      const score = Math.max(
+        nameSimilarity(answer, ls.siteNameLatin || ''),
+        nameSimilarity(answer, ls.siteName || ''),
+        ls.contractorNameLatin ? nameSimilarity(answer, ls.contractorNameLatin) : 0,
+        ls.contractorName ? nameSimilarity(answer, ls.contractorName) : 0,
+      );
+      if (score >= MATCH_THRESHOLD && (!best || score > best.score)) best = { candidate: c, score };
+    }
+  }
+  return best;
 }
 
 function finishDecline(s: SessionState, ctx: DialogContext): StepResult {
@@ -652,7 +725,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
     case 'confirm_site': {
       const p = d.pending;
       if (!p) {
-        go(s, s.flow === 'onboarding' ? 'ask_current_site' : 'week_site');
+        go(s, onb(s) ? 'ask_current_site' : 'week_site');
         return result(s, ctx, []);
       }
       if (yn === null) return reask(s, ctx, 'yesno');
@@ -778,7 +851,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
       const v = typeof ext.value === 'string' && (WORK_TYPES as readonly string[]).includes(ext.value) ? (ext.value as WorkType) : null;
       if (!v || ext.ambiguous) return reask(s, ctx, 'choice');
       cur(s).workType = v;
-      if (s.flow === 'onboarding') {
+      if (onb(s)) {
         go(s, 'onboard_readback');
         return result(s, ctx, []);
       }
@@ -901,8 +974,54 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
           : [];
         return result(s, ctx, [P('phone_full'), P('phone_full_bye')], effects);
       }
+      go(s, s.flow === 'merge' ? 'ask_name' : 'ask_prior');
+      return result(s, ctx, []);
+    }
+
+    case 'ask_prior': {
+      // §4.5 step 1: "Kya aap pehle Hajri Call se jude the?"
+      if (yn === null) return reask(s, ctx, 'yesno');
+      d.merge = yn;
       go(s, 'ask_name');
       return result(s, ctx, []);
+    }
+
+    case 'merge_last_site': {
+      // §4.5 steps 4–7. Nothing about any candidate is said before this answer matches.
+      const hit = said.trim() ? matchMergeCandidate(said, ctx.mergeCandidates ?? []) : null;
+      if (!hit) {
+        d.merge = false;
+        d.mergeTried = true;
+        go(s, 'ask_age');
+        return result(s, ctx, [P('merge_not_found')]);
+      }
+      if (!s.phone) {
+        end(s, 'dropped');
+        return result(s, ctx, [P('merge_failed')]);
+      }
+      const c = hit.candidate;
+      const mode = c.voice === 'mismatch' ? 'pending' : 'active';
+      s.workerId = c.workerId;
+      s.draft = { merge: true } satisfies Draft;
+      end(s, 'completed');
+      const first = (c.nameLatin || latinName(c.nameSpoken)).split(' ')[0] ?? '';
+      const firstDeva = hasDevanagari(c.nameSpoken) ? c.nameSpoken.trim().split(/\s+/)[0] : first;
+      return result(
+        s,
+        ctx,
+        // merge_linked's {days} is filled by the engine from the linked record (after linkPhone succeeds).
+        [mode === 'active' ? P('merge_linked', { days: 0 }) : P('merge_pending'), P('goodbye', { name: first }, { name: firstDeva })],
+        [{ type: 'linkPhone', workerId: c.workerId, phone: s.phone, mode }],
+      );
+    }
+
+    case 'contractor_consent': {
+      if (yn === null) return reask(s, ctx, 'yesno');
+      const workerId = s.workerId ?? ctx.worker?.id;
+      const name = d.consentFor?.contractorName ?? '';
+      const effects: Effect[] = workerId ? [{ type: 'setContractorConsent', workerId, consent: yn }] : [];
+      const say = [yn ? P('contractor_consent_yes', { contractor: name }) : P('contractor_consent_no')];
+      return afterProgress(s, ctx, say, effects, d.pendingTotal ?? ctx.countedDaysExcludingWeek);
     }
 
     case 'ask_name':
@@ -915,7 +1034,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         go(s, 'ask_father');
       } else {
         d.father = name;
-        go(s, 'ask_age');
+        go(s, d.merge ? 'ask_village' : 'ask_age');
       }
       return result(s, ctx, [echo(hasDevanagari(name) ? latinName(name) : name, name)]);
     }
@@ -935,7 +1054,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         return result(s, ctx, [P('over_60')]);
       }
       d.age = v;
-      go(s, 'ask_village');
+      go(s, d.village ? 'ask_state' : 'ask_village');
       return result(s, ctx, [P('echo', { value: `${v} saal` }, { value: `${v} साल` })]);
     }
 
@@ -944,7 +1063,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
       if (!v || !v.village) return reask(s, ctx, 'text', [P('not_understood'), ...questionFor(s, ctx)]);
       d.village = v.village;
       d.district = v.district ?? null;
-      go(s, 'ask_state');
+      go(s, d.merge && !d.mergeTried ? 'merge_last_site' : 'ask_state');
       return result(s, ctx, [echo(placeText(d))]);
     }
 
@@ -1019,7 +1138,7 @@ function onSilence(s: SessionState, ctx: DialogContext): StepResult {
   if (s.flow === 'weekly' && workerId) {
     effects.push({ type: 'scheduleCall', workerId, purpose: 'retry', dueAt: addHours(ctx.now, 24), attempt: 2 });
   }
-  if (s.flow === 'onboarding') s.draft = {};
+  if (onb(s)) s.draft = {};
   end(s, 'dropped');
   return result(s, ctx, [P(s.flow === 'weekly' ? 'silence_end' : 'silence_end.onboarding')], effects);
 }
@@ -1042,7 +1161,7 @@ function clone<T>(x: T): T {
 }
 
 function start(
-  flow: 'weekly' | 'onboarding',
+  flow: Flow,
   opts: { callId: string; channel: 'browser' | 'phone'; workerId?: string; phone?: string; weekStart: string },
   ctx: DialogContext,
 ): StepResult {
@@ -1056,13 +1175,14 @@ function start(
     ...(opts.workerId ? { workerId: opts.workerId } : {}),
     ...(opts.phone ? { phone: opts.phone } : {}),
     weekStart,
-    draft: flow === 'weekly' ? ({ lines: [{}], idx: 0 } satisfies Draft) : {},
+    draft: flow === 'weekly' ? ({ lines: [{}], idx: 0 } satisfies Draft) : flow === 'merge' ? ({ merge: true } satisfies Draft) : {},
     retries: {},
     readbackLoops: 0,
     silenceCount: 0,
     offTopicCount: 0,
     done: false,
   };
+  if (flow === 'contractor') return contractorStart(s, ctx);
   return result(s, ctx, [], [], [flow === 'weekly' ? greet(ctx) : P('consent')]);
 }
 
@@ -1071,6 +1191,13 @@ function step(state: SessionState, input: TurnInput, ctx: DialogContext): StepRe
   if (s.done) return { prompts: [], sessionState: s, effects: [], expects: 'none', choices: [] };
   if (!s.draft) s.draft = {};
   if (!s.retries) s.retries = {};
+  if (s.flow === 'contractor') return contractorStep(s, input, ctx);
+  if (input.voice && s.flow === 'weekly') {
+    // Keep the worst voice-match result seen on this call for the saved entry (§9.4).
+    const rank: Record<VoiceMatch, number> = { unknown: 0, match: 1, mismatch: 2 };
+    const d = D(s);
+    if (!d.voice || rank[input.voice] > rank[d.voice]) d.voice = input.voice;
+  }
   const text = String(input.text ?? '').trim();
   const dtmf = String(input.dtmf ?? '').trim();
   if (input.silence || (!text && !dtmf)) return onSilence(s, ctx);

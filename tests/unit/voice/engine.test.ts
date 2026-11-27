@@ -85,7 +85,7 @@ describe('engine: onboarding', () => {
   it('creates the worker at the end and links the call', async () => {
     let r = await engine.startCall({ flow: 'onboarding', phone: '9123456780' });
     expect(r.prompts.at(-1)?.key).toBe('consent');
-    for (const t of ['haan', 'Mohan Das', 'Shiv Das', 'tees', 'Bihta, Patna', 'Bihar', 'Ravivar shaam 7 baje', 'Bailey Road', 'haan', 'chunai']) {
+    for (const t of ['haan', 'nahi', 'Mohan Das', 'Shiv Das', 'tees', 'Bihta, Patna', 'Bihar', 'Ravivar shaam 7 baje', 'Bailey Road', 'haan', 'chunai']) {
       r = await engine.handleTurn(r.callId, { text: t });
       expect(r.applied, t).toEqual([]);
     }
@@ -96,12 +96,12 @@ describe('engine: onboarding', () => {
     expect(r.worker?.name).toBe('Mohan Das');
     const call = repo.getCall(r.callId);
     expect(call?.workerId).toBe(r.worker?.id);
-    expect(call?.turns.length).toBe(11);
+    expect(call?.turns.length).toBe(12);
   });
 
   it('under-18 leaves no worker and no answers in the transcript (E17)', async () => {
     let r = await engine.startCall({ flow: 'onboarding', phone: '9123456781' });
-    for (const t of ['haan', 'Chhotu', 'Ramu', 'solah']) r = await engine.handleTurn(r.callId, { text: t });
+    for (const t of ['haan', 'nahi', 'Chhotu', 'Ramu', 'solah']) r = await engine.handleTurn(r.callId, { text: t });
     expect(r.prompts.at(-1)?.key).toBe('under_18');
     expect(r.worker).toBeUndefined();
     const call = repo.getCall(r.callId);

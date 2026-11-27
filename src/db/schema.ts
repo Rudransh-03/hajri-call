@@ -177,6 +177,14 @@ CREATE INDEX idx_schedule_due ON call_schedule(status, due_at);
 CREATE INDEX idx_voiceprints_worker ON voiceprints(worker_id);
 `;
 
-export const MIGRATIONS: readonly string[] = [SPEC_SCHEMA + ADDITIONS_V1];
+/** Day-2 additions by agent B (docs/decisions/B.md): contractor-consent "asked" marker (§4.7) and F14. */
+const ADDITIONS_V2 = `
+-- When the weekly call asked "Kya hum Sharma ji se aapke din confirm kar sakte hain?" (asked once, §4.7).
+ALTER TABLE workers ADD COLUMN contractor_consent_asked_at TEXT;
+-- F14: 1 once a contractor disputed > 50% of the names read to him; his disputes then stop raising flags.
+ALTER TABLE contractors ADD COLUMN unreliable INTEGER DEFAULT 0;
+`;
+
+export const MIGRATIONS: readonly string[] = [SPEC_SCHEMA + ADDITIONS_V1, ADDITIONS_V2];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -8,12 +8,14 @@ import type {
   CallPurpose,
   CallRecord,
   Contractor,
+  ContractorBatch,
   EntryView,
   ExtractorVia,
   Flag,
   ISODate,
   KnownSite,
   Level,
+  MergeCandidate,
   Progress,
   Repo,
   SessionState,
@@ -27,6 +29,7 @@ import type {
 } from '@/contracts';
 import { computeProgress, isCounted, TARGET_DAYS, type CountRow } from '@/domain/counting';
 import { toFlag, type FlagRow } from '@/domain/flags';
+import { similar } from '@/domain/fraud';
 import { now } from '@/lib/clock';
 import { newId } from '@/lib/ids';
 import { maskPhone, normalizePhone } from '@/lib/phone';
@@ -599,6 +602,94 @@ export const repo = {
 
   setScheduleStatus(id: string, status: 'pending' | 'done' | 'cancelled' | 'failed'): void {
     getDb().prepare('UPDATE call_schedule SET status = ? WHERE id = ?').run(status, id);
+  },
+
+  // ───────── day-2 loaders for the voice engine (agent B; docs/decisions/B.md) ─────────
+
+  /**
+   * §4.5 merge on a new number: live workers whose name, father's name AND village fuzzy-match
+   * (same similar() rule as F10 findDuplicates). Each field may carry several spellings (as spoken + Latin).
+   */
+  findMergeCandidates(q: { names: string[]; fathers: string[]; villages: string[] }): MergeCandidate[] {
+    const db = getDb();
+    const any = (xs: string[], ys: (string | null)[]) => xs.some((x) => ys.some((y) => similar(x, y)));
+    const rows = db.prepare(`SELECT * FROM workers WHERE status != 'deleted'`).all() as WorkerRow[];
+    return rows
+      .filter((r) => any(q.names, [r.name_spoken, r.name_latin]) && any(q.fathers, [r.father_name_spoken]) && any(q.villages, [r.village]))
+      .slice(0, 5)
+      .map((r) => ({
+        workerId: r.id,
+        nameSpoken: r.name_spoken,
+        nameLatin: r.name_latin,
+        fatherNameSpoken: r.father_name_spoken,
+        village: r.village,
+        district: r.district,
+        lastSites: repo
+          .knownSitesForWorker(r.id)
+          .slice(0, 2)
+          .map((k) => ({
+            siteName: k.siteName,
+            siteNameLatin: k.siteNameLatin,
+            ...(k.contractorName ? { contractorName: k.contractorName } : {}),
+            ...(k.contractorNameLatin ? { contractorNameLatin: k.contractorNameLatin } : {}),
+          })),
+        voice: 'unknown' as const,
+      }));
+  },
+
+  /** §4.7: consenting workers who logged this site-week with this contractor (names only, never days). */
+  contractorBatch(contractorId: string, siteId: string, weekStart: ISODate): ContractorBatch | null {
+    const db = getDb();
+    const c = db.prepare('SELECT * FROM contractors WHERE id = ?').get(contractorId) as ContractorRow | undefined;
+    const site = db.prepare('SELECT * FROM sites WHERE id = ?').get(siteId) as SiteRow | undefined;
+    if (!c || !site) return null;
+    const workers = db
+      .prepare(
+        `SELECT DISTINCT w.id, w.name_spoken, w.name_latin FROM entries e JOIN workers w ON w.id = e.worker_id
+          WHERE e.site_id = ? AND e.week_start = ? AND e.contractor_id = ? AND e.status = 'saved' AND e.days > 0
+            AND w.status != 'deleted' AND w.contractor_call_consent = 1
+          ORDER BY COALESCE(w.name_latin, w.name_spoken)`,
+      )
+      .all(siteId, weekStart, contractorId) as { id: string; name_spoken: string; name_latin: string | null }[];
+    return {
+      contractorId: c.id,
+      contractorName: c.name_latin || c.name_spoken || '',
+      contractorPhone: c.phone,
+      siteId: site.id,
+      siteName: site.name_spoken || site.name_latin || '',
+      siteNameLatin: site.name_latin || site.name_spoken || '',
+      weekStart,
+      workers: workers.map((w) => ({ id: w.id, name: w.name_latin || w.name_spoken })),
+    };
+  },
+
+  /** E34: the worker's newest declaration code. */
+  latestDeclaration(workerId: string): { code: string; expired: boolean } | null {
+    const r = getDb().prepare('SELECT code, expires_at FROM declarations WHERE worker_id = ? ORDER BY created_at DESC LIMIT 1').get(workerId) as
+      | { code: string; expires_at: string | null }
+      | undefined;
+    if (!r) return null;
+    return { code: r.code, expired: !!r.expires_at && r.expires_at <= now().toISOString() };
+  },
+
+  /**
+   * §4.7: the contractor to ask consent about: the worker's current / most recent contractor, when his phone is
+   * trusted and this worker has never been asked (and hasn't already consented).
+   */
+  contractorConsentTarget(workerId: string): { contractorId: string; contractorName: string } | null {
+    const db = getDb();
+    const w = db.prepare('SELECT contractor_call_consent, contractor_consent_asked_at, current_contractor_id FROM workers WHERE id = ?').get(workerId) as
+      | { contractor_call_consent: number | null; contractor_consent_asked_at: string | null; current_contractor_id: string | null }
+      | undefined;
+    if (!w || w.contractor_call_consent === 1 || w.contractor_consent_asked_at) return null;
+    const recent = db
+      .prepare(`SELECT contractor_id AS c FROM entries WHERE worker_id = ? AND status = 'saved' AND contractor_id IS NOT NULL ORDER BY week_start DESC, created_at DESC LIMIT 1`)
+      .get(workerId) as { c: string } | undefined;
+    const cid = recent?.c ?? w.current_contractor_id;
+    if (!cid) return null;
+    const c = db.prepare('SELECT * FROM contractors WHERE id = ?').get(cid) as ContractorRow | undefined;
+    if (!c || c.phone_trusted !== 1) return null;
+    return { contractorId: c.id, contractorName: c.name_latin || c.name_spoken || '' };
   },
 } satisfies Repo & Record<string, unknown>;
 

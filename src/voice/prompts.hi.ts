@@ -192,6 +192,59 @@ export const PROMPTS: Record<string, PromptDef> = {
     deva: 'माफ़ कीजिए, अभी ठीक से दर्ज नहीं हो पाया। हमने कुछ भी सेव नहीं किया। बाद में फिर मिस्ड कॉल दीजिए।',
     en: "Sorry, we couldn't record it correctly. Nothing was saved. Please give a missed call again later.",
   },
+
+  // ───────── day 2: §4.5 merge on a new number ─────────
+  ask_prior: { text: 'Kya aap pehle Hajri Call se jude the?', deva: 'क्या आप पहले हाजरी कॉल से जुड़े थे?', en: 'Were you registered with Hajri Call before?' },
+  merge_last_site: {
+    text: 'Aapne aakhri baar kaunsi site par, kaunse thekedar ke saath kaam kiya tha?',
+    deva: 'आपने आख़िरी बार कौनसी साइट पर, कौनसे ठेकेदार के साथ काम किया था?',
+    en: 'At which site, and with which contractor, did you last work?',
+  },
+  merge_linked: { text: 'Aapke purane {days} din is naye number par jud gaye.', deva: 'आपके पुराने {days} दिन इस नए नंबर पर जुड़ गए।', en: 'Your earlier {days} days are now linked to this new number.' },
+  merge_pending: {
+    text: 'Aapka purana record mil gaya. Agli call par ise pakka karenge. Tab tak naye hafte aap aaram se likhwa sakte hain.',
+    deva: 'आपका पुराना रिकॉर्ड मिल गया। अगली कॉल पर इसे पक्का करेंगे। तब तक नए हफ़्ते आप आराम से लिखवा सकते हैं।',
+    en: "We found your old record. We'll confirm it on the next call; until then you can log new weeks as usual.",
+  },
+  merge_not_found: { text: 'Purana record nahi mila. Koi baat nahi, naya record banate hain.', deva: 'पुराना रिकॉर्ड नहीं मिला। कोई बात नहीं, नया रिकॉर्ड बनाते हैं।', en: "We couldn't find an old record. No problem, let's make a new one." },
+  merge_failed: { text: 'Abhi number nahi jud paaya. Kripya apne sahayak se sampark karein.', deva: 'अभी नंबर नहीं जुड़ पाया। कृपया अपने सहायक से संपर्क करें।', en: "The number couldn't be linked right now. Please contact your helper." },
+
+  // ───────── day 2: §4.7 contractor batch call (names only, never days) ─────────
+  contractor_batch: {
+    text: 'Namaste {contractor} ji, Hajri Call se. Is hafte {site} par in logon ne kaam kiya: {names}. Kya sab sahi hai? Haan boliye, ya jiska naam galat ho woh boliye.',
+    deva: 'नमस्ते {contractor} जी, हाजरी कॉल से। इस हफ़्ते {site} पर इन लोगों ने काम किया: {names}। क्या सब सही है? हाँ बोलिए, या जिसका नाम गलत हो वो बोलिए।',
+    en: 'Hello {contractor} ji, this is Hajri Call. This week these people worked at {site}: {names}. Is that all correct? Say yes, or say the name that is wrong.',
+  },
+  'contractor_batch.prev': {
+    text: 'Namaste {contractor} ji, Hajri Call se. Pichhle hafte {site} par in logon ne kaam kiya: {names}. Kya sab sahi hai? Haan boliye, ya jiska naam galat ho woh boliye.',
+    deva: 'नमस्ते {contractor} जी, हाजरी कॉल से। पिछले हफ़्ते {site} पर इन लोगों ने काम किया: {names}। क्या सब सही है? हाँ बोलिए, या जिसका नाम गलत हो वो बोलिए।',
+    en: 'Hello {contractor} ji, this is Hajri Call. Last week these people worked at {site}: {names}. Is that all correct? Say yes, or say the name that is wrong.',
+  },
+  'contractor_batch.next': {
+    text: 'Agle naam: {names}. Kya sab sahi hai? Haan boliye, ya jiska naam galat ho woh boliye.',
+    deva: 'अगले नाम: {names}। क्या सब सही है? हाँ बोलिए, या जिसका नाम गलत हो वो बोलिए।',
+    en: 'Next names: {names}. Is that all correct? Say yes, or say the name that is wrong.',
+  },
+  contractor_which: { text: 'Kiska naam galat hai? Naam boliye.', deva: 'किसका नाम गलत है? नाम बोलिए।', en: 'Whose name is wrong? Say the name.' },
+  contractor_noted: { text: 'Theek hai, likh liya.', deva: 'ठीक है, लिख लिया।', en: 'OK, noted.' },
+  contractor_bye: { text: 'Dhanyavaad {contractor} ji. Samay dene ke liye shukriya.', deva: 'धन्यवाद {contractor} जी। समय देने के लिए शुक्रिया।', en: 'Thank you {contractor} ji, for your time.' },
+  contractor_sorry: { text: 'Maaf kijiye, aapko pareshaan kiya. Hum aapko dobara call nahi karenge.', deva: 'माफ़ कीजिए, आपको परेशान किया। हम आपको दोबारा कॉल नहीं करेंगे।', en: "Sorry to bother you. We won't call you again." },
+  contractor_none: { text: 'Namaste {contractor} ji, Hajri Call se. Abhi confirm karne ke liye koi naam nahi hai. Dhanyavaad.', deva: 'नमस्ते {contractor} जी, हाजरी कॉल से। अभी कन्फ़र्म करने के लिए कोई नाम नहीं है। धन्यवाद।', en: 'Hello {contractor} ji, this is Hajri Call. There are no names to confirm right now. Thank you.' },
+  'silence_end.contractor': { text: 'Awaaz nahi aa rahi. Dhanyavaad.', deva: 'आवाज़ नहीं आ रही। धन्यवाद।', en: "We can't hear you. Thank you." },
+
+  // ───────── day 2: §4.7 worker consent for the contractor call (asked once) ─────────
+  contractor_consent: { text: 'Kya hum {contractor} ji se aapke din confirm kar sakte hain?', deva: 'क्या हम {contractor} जी से आपके दिन कन्फ़र्म कर सकते हैं?', en: 'May we confirm your days with {contractor} ji?' },
+  contractor_consent_yes: {
+    text: 'Theek hai. Hum {contractor} ji ko sirf naam aur site batayenge, aapke din ya baatein nahi.',
+    deva: 'ठीक है। हम {contractor} जी को सिर्फ़ नाम और साइट बताएँगे, आपके दिन या बातें नहीं।',
+    en: 'OK. We will tell {contractor} ji only your name and site, never your days or what you said.',
+  },
+  contractor_consent_no: { text: 'Theek hai, hum unhe call nahi karenge. Isse koi nuksaan nahi hai.', deva: 'ठीक है, हम उन्हें कॉल नहीं करेंगे। इससे कोई नुकसान नहीं है।', en: "OK, we won't call them. There is no penalty." },
+
+  // ───────── day 2: E34 code re-request ─────────
+  no_code: { text: 'Abhi aapka koi code nahi bana hai. 90 din poore hone par code milega.', deva: 'अभी आपका कोई कोड नहीं बना है। नब्बे दिन पूरे होने पर कोड मिलेगा।', en: 'You have no code yet. You get a code when you complete 90 days.' },
+  /** Placeholder the engine replaces with code_read (or declaration_failed) after generateDeclaration runs. */
+  code_pending: { text: '', deva: '', en: '' },
 };
 
 // ───────────────────────── spoken helpers ─────────────────────────

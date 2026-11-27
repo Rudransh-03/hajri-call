@@ -23,6 +23,10 @@ const PATTERNS: [Intent, RegExp][] = [
     /\b(insaan|insan|aadmi|admi|officer|afsar|adhikari|manager|operator|human|kisi)\s+se\s+baat\b|\b(insaan|insan|aadmi|admi|officer|afsar|adhikari|manager|operator|human)\s+(chahiye|se\s+milao)\b|\b(help|madad)\s+(chahiye|chaiye|karo|kijiye)\b|\bhelpline\b|\breal\s+person\b|\btalk\s+to\s+(a\s+)?(human|person)\b/,
   ],
   [
+    'code_request',
+    /\b(mera|meri|apna|hamara|wo|woh)\s+(code|kod)\b|\b(code|kod)\s+(bhool|bhul|kho|kahan|kya|nahi|nahin|dobara|phir|batao|bataiye|bata\s+do|chahiye|bhejo|bhej\s+do|yaad)\w*|^\s*(code|kod)\s*$|\b(my|the)\s+code\b/,
+  ],
+  [
     'faq_labour_card',
     /\b(labou?r|lebar|lebor|leber|shramik|majdoor|mazdoor)\s*(card|kard|kaard)\b.*\b(kya|kyaa|kaise|kyun|kyon|kyu|fayda|faayda|faida|laabh|labh|milega|milta|hota|hai)\b|\b(kya|kitna|kaisa)\s+(fayda|faayda|faida|laabh|labh)\b|\b(isse|is\s+se|iska|isme|isse\s+mujhe)\s+(kya|kitna)\s+(milega|fayda|faayda|faida|laabh|labh|hoga)\b|\bwhat\s+is\s+(a\s+)?labou?r\s+card\b/,
   ],
@@ -45,4 +49,4 @@ export function detectIntent(text: string): Intent | null {
 }
 
 /** Intents that hijack the current question even when an answer value was also parsed. */
-export const STRONG_INTENTS: readonly Intent[] = ['delete_data', 'stop_calls', 'someone_else', 'human_help', 'faq_labour_card'];
+export const STRONG_INTENTS: readonly Intent[] = ['delete_data', 'stop_calls', 'someone_else', 'human_help', 'faq_labour_card', 'code_request'];

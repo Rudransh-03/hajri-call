@@ -241,11 +241,11 @@ describe('weekly dialog: silence and intents', () => {
 describe('onboarding dialog (§4.1)', () => {
   const c = () => ctx({ worker: null, knownSites: [], districtSites: [BAILEY, KANKAR], countedDaysExcludingWeek: 0, phoneActiveWorkers: 0 });
   it('full flow creates the worker only at the very end', () => {
-    const r = run(['haan', 'mera naam Suresh Paswan hai', 'Ram Prasad', 'pachees saal', 'gaon Bihta, zila Patna', 'Bihar', 'Ravivar shaam 7 baje', 'Bailey Road', 'haan', 'chunai', 'haan'], c(), 'onboarding');
-    expect(r.map(last)).toEqual(['consent', 'ask_name', 'ask_father', 'ask_age', 'ask_village', 'ask_state', 'ask_slot', 'ask_current_site', 'confirm_site', 'week_work_type', 'onboard_readback', 'onboard_close']);
-    expect(allEffects(r.slice(0, 11))).toEqual([]);
-    expect(r[11].prompts[0].text).toBe('Har Ravivar shaam 7 baje hum call karenge. 90 din poore hone par aapka praman patra taiyaar hoga.');
-    expect(r[11].effects).toEqual([
+    const r = run(['haan', 'nahi', 'mera naam Suresh Paswan hai', 'Ram Prasad', 'pachees saal', 'gaon Bihta, zila Patna', 'Bihar', 'Ravivar shaam 7 baje', 'Bailey Road', 'haan', 'chunai', 'haan'], c(), 'onboarding');
+    expect(r.map(last)).toEqual(['consent', 'ask_prior', 'ask_name', 'ask_father', 'ask_age', 'ask_village', 'ask_state', 'ask_slot', 'ask_current_site', 'confirm_site', 'week_work_type', 'onboard_readback', 'onboard_close']);
+    expect(allEffects(r.slice(0, 12))).toEqual([]);
+    expect(r[12].prompts[0].text).toBe('Har Ravivar shaam 7 baje hum call karenge. 90 din poore hone par aapka praman patra taiyaar hoga.');
+    expect(r[12].effects).toEqual([
       expect.objectContaining({
         type: 'createWorker',
         phone: '+919000000001',
@@ -259,16 +259,16 @@ describe('onboarding dialog (§4.1)', () => {
     expect(r[1].sessionState).toMatchObject({ done: true, outcome: 'declined' });
   });
   it('under 18 → under_18, end, nothing stored (E17)', () => {
-    const r = run(['haan', 'Raju', 'Mohan', 'satrah'], c(), 'onboarding');
-    expect(last(r[4])).toBe('under_18');
-    expect(r[4].prompts[0].text).toBe('Maaf kijiye, yeh seva 18 saal se upar ke liye hai.');
-    expect(r[4].sessionState.done).toBe(true);
-    expect(r[4].sessionState.draft).toEqual({});
+    const r = run(['haan', 'nahi', 'Raju', 'Mohan', 'satrah'], c(), 'onboarding');
+    expect(last(r[5])).toBe('under_18');
+    expect(r[5].prompts[0].text).toBe('Maaf kijiye, yeh seva 18 saal se upar ke liye hai.');
+    expect(r[5].sessionState.done).toBe(true);
+    expect(r[5].sessionState.draft).toEqual({});
     expect(allEffects(r)).toEqual([]);
   });
   it('over 60 → over_60, end, no record (E18)', () => {
-    const r = run(['haan', 'Raju', 'Mohan', 'painsath'], c(), 'onboarding');
-    expect(last(r[4])).toBe('over_60');
+    const r = run(['haan', 'nahi', 'Raju', 'Mohan', 'painsath'], c(), 'onboarding');
+    expect(last(r[5])).toBe('over_60');
     expect(allEffects(r)).toEqual([]);
   });
   it('phone already has 3 workers → phone_full + phone_overloaded flag (F1)', () => {

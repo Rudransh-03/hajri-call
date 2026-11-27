@@ -40,3 +40,53 @@
 - Removed number spellings that clash with common words: `tera` (your), `bara` (big), `asi`, `sao`, `no`. Ambiguous day answers also include fractions (dedh, dhai, aadha) and "lagbhag/karib/shayad" (never guess).
 - When several numbers appear, the one attached to "din" wins; then the article "ek" and the imperative "do" (likh do) are ignored.
 - Work type: "road" is not "rod". Any unmatched non-empty answer is `other` with confidence 0.5 (§7.5).
+
+## Day 2 (wave 2): merge, contractor call, consent, code re-request, hangup, voice
+**Files changed outside `src/voice`, with the coordinator's OK (A was idle):**
+- `src/db/schema.ts`: additive migration v2 adds `workers.contractor_consent_asked_at` and `contractors.unreliable`. Existing DBs (user_version 1) upgrade on the next boot.
+- `src/db/repo.ts`: new loaders `findMergeCandidates`, `contractorBatch`, `latestDeclaration` and `contractorConsentTarget`.
+- `src/domain/effects.ts`: new `contractorAnswer` effect. `setContractorConsent` now also stamps `contractor_consent_asked_at`.
+
+**§4.5 merge**
+- After consent (and the phone cap), onboarding asks `ask_prior`. "na" runs normal onboarding. "haan" asks name → father → village/district (no age), then `merge_last_site`. Flow `'merge'` skips the `ask_prior` question.
+- `findMergeCandidates` uses the F10 `similar()` rule (Levenshtein ≥ 0.8) on name, father's name and village. It compares the spoken form and the Latin transliteration against both name columns. Candidates' `lastSites` are the 2 most recent known sites.
+- `merge_last_site` is asked even when there are no candidates, so the question itself reveals nothing. Nothing about any candidate is spoken before a match.
+- A match needs Jaro-Winkler ≥ 0.85 (or the substring rule) against a candidate's last site name or contractor name.
+- Voice match or unknown → `linkPhone` active. A's `linkPhone` marks the old numbers inactive (verified in a test). Voice mismatch → `linkPhone` pending + `merge_pending`.
+- No match → `merge_not_found`, and onboarding continues at the age question, keeping name, father and village.
+- `merge_linked`'s {days} is filled by the engine after `linkPhone` succeeds (`getProgress`). If the link fails, the worker hears `merge_failed`.
+- **Limit:** `MergeCandidate.voice` is always `'unknown'`. The engine has no audio for a 1:1 check against candidates, and the `voice` from D's route is per-worker. A sidecar hook can fill it later.
+
+**§4.7 contractor call** (in `src/voice/contractor.ts`, pure)
+- Reads full names, 10 per batch, joined "A, B aur C". The first batch uses the template given by the coordinator. Later batches say "Agle naam: …". The previous week is "Pichhle hafte". Days are never spoken.
+- One `contractorAnswer` per answered batch:
+  - "haan" confirms all;
+  - a name (matched by token, Jaro-Winkler ≥ 0.88, first names count, Devanagari works) disputes that worker and confirms the rest;
+  - "sab galat" or "koi nahi tha" disputes all;
+  - "nahi" asks `contractor_which`;
+  - "pata nahi", a refusal, silence ×2, or still unclear after one re-ask changes nothing.
+- Anger or abuse (abuse/stop intents, "pareshan", "mat karo", "kaun ho"…) gets `contractor_sorry` + `doNotCall`. `startCall` then refuses that contractor with 400 `do_not_call`.
+- An untrusted contractor phone can still be called from the simulator, but `trust.relevelSiteWeek` only upgrades on a trusted phone (F8).
+- `contractorAnswer` effect:
+  - replaces that contractor's rows for each worker-week;
+  - runs `trust.recompute`;
+  - raises one `contractor_disputed` warn flag per disputed worker, with the entry id, and keeps the entry (E37).
+- **F14:** once a contractor has disputed > 50% of all names read to him (minimum 3 names), `contractors.unreliable = 1` and a `contractor_unreliable` flag is raised. From then on, including the batch that tipped it, his disputes raise no flags.
+
+**Worker consent for the contractor call**
+- The engine sets `ctx.askContractorConsent` from `repo.contractorConsentTarget` when all of these hold: the worker has not consented, `contractor_consent_asked_at` is null, and his most recent entry's contractor (or the current one from onboarding) has a trusted phone.
+- The weekly flow asks once, after `saved` + `progress`. The answer emits `setContractorConsent`, and the flow then continues to the 90-day path or goodbye.
+- Seeded Ramesh has already consented, so the canonical path is unchanged.
+
+**E34 code request**
+- The `code_request` intent fires only in the weekly flow, at any step.
+- Valid code → `code_read`, then the current question again. Expired → `generateDeclaration` with a `code_pending` placeholder, which the engine replaces with `code_read` or `declaration_failed`. No code → `no_code` + progress.
+
+**Hangup and voice**
+- `hangup(callId)`:
+  - unknown call → 404; already done → returns the existing outcome;
+  - otherwise marks the call `dropped` with no effects;
+  - for onboarding, wipes the draft and the held-back turns.
+- Route: `POST /api/call/[id]/hangup`.
+- The worst `TurnInput.voice` seen on a weekly call (mismatch > match > unknown) goes into `saveEntry.voiceMatch`. A's `saveEntry` already raises the `voice_mismatch` warn flag, so the dialog adds no flag of its own.
+- The public `/api/turn` zod schema has no `voice`, so it is stripped. Only D's server-side routes can pass it.

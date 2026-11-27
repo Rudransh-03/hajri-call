@@ -36,6 +36,12 @@ export const STEP_FIELD: Record<string, Field> = {
   ask_slot: 'slot',
   ask_current_site: 'site',
   onboard_readback: 'yesno',
+  // day 2
+  ask_prior: 'yesno',
+  merge_last_site: 'site',
+  contractor_consent: 'yesno',
+  contractor_batch: 'yesno',
+  contractor_which: 'name',
 };
 
 export function fieldForStep(step: string): Field {
