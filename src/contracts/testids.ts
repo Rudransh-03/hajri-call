@@ -32,4 +32,24 @@ export const TID = {
   workersTable: 'workers-table',
   workerRow: (id: string) => `worker-row-${id}`,
   flagsList: 'flags-list',
+
+  // `/call` extras
+  declarationLink: 'declaration-link', // link to /declaration/<code> next to the issued code
+  startContractorCall: 'start-contractor-call', // simulator: call a contractor (flow 'contractor')
+
+  // `/csc`
+  cscInput: 'csc-code-input',
+  cscSubmit: 'csc-submit',
+  cscError: 'csc-error', // shows 'code galat ya purana hai'
+
+  // `/declaration/[code]`
+  declarationPage: 'declaration-page',
+  declarationTotal: 'declaration-total', // text = counted days integer
+  declarationQr: 'declaration-qr',
+  printButton: 'print-button',
+
+  // `/verify/[code]`
+  verifyPage: 'verify-page',
+  verifyHash: 'verify-hash',
+  verifyWeeks: 'verify-weeks',
 } as const;

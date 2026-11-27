@@ -19,3 +19,10 @@ Hajri Call is built by five parallel agents (spec §20). Interfaces were agreed 
 - Decisions and deviations go in `docs/decisions/<A|B|C|D|E>.md`; agent E folds them into `DECISIONS.md`.
 - The DB opens lazily (never at import time). Pages and routes that read it are `force-dynamic`.
 - No `next/font/google` or other build-time network fetches: the app must build and run offline (E41).
+
+## Wave 2 (27 Nov evening → 28 Nov): extra ownership
+A is idle this wave, so:
+- **B** may also edit `src/db/repo.ts`, `src/db/schema.ts` (additive migrations only) and `src/domain/effects.ts` (the new `contractorAnswer` effect) and `src/app/api/call/**` (hangup).
+- **C** also owns `src/app/declaration/**`, `src/app/csc/**`, `src/app/verify/**`, `src/app/api/csc/**`, `src/app/api/declaration/**`.
+- **D** also owns the `voicematch` service in `docker-compose.yml` and `src/app/api/twilio/**`.
+Contracts gained merge / contractor / code-request / hangup / CSC pieces (see `src/contracts/*`, all additive).

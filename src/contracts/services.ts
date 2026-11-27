@@ -155,6 +155,12 @@ export interface ExtractApi {
 //                               export function decodeWav(bytes: Uint8Array): { sampleRate: number; channels: number; samples: Float32Array } // mono mixdown
 //  B  src/audio/resample.ts     (browser-safe) export function resample(samples: Float32Array, fromRate: number, toRate: number): Float32Array
 //  B  src/audio/mulaw.ts        export function mulawDecode(bytes: Uint8Array): Int16Array
+//  B  src/voice/engine.ts       export async function hangup(callId: string): Promise<{ ok: true; outcome: CallOutcome }>  // E3: nothing new saved
+//  D  src/telephony/voicematch.ts  export const voicematch = {
+//                                 available(): Promise<boolean>;                       // ≤ 800 ms health check, cached briefly
+//                                 embed(wav: Uint8Array): Promise<number[] | null>;    // null when the sidecar is off or fails
+//                                 matchWorker(workerId: string, wav: Uint8Array): Promise<VoiceMatch>; // vs enrolled prints; 'unknown' when off
+//                               }
 
 // ───────────────────────── HTTP API (Next.js route handlers) ─────────────────────────
 // All routes: `export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';`, zod-validated bodies,
@@ -174,6 +180,10 @@ export interface ExtractApi {
 // POST /api/demo/contractor-yes { workerId } → { upgraded: number }
 // POST /api/demo/fraud       { scenario: 'phone_cap' | 'voice_reuse' } → { flags: Flag[]; message: string }
 //                        all /api/demo/* return 404 unless DEMO_MODE=1
+// POST /api/call/:id/hangup → { ok: true, outcome }  (agent B) user hung up; nothing saved without a prior "haan" (E3)
+// POST /api/csc/lookup   body { code } → { ok: true, code } · 404 { error: 'code galat ya purana hai' } · 429 after 10 tries/IP/10 min (agent C)
+// POST /api/declaration/:code/log  body { action: 'print' } → { ok: true }  (agent C; view/verify are logged by the pages)
+// Pages (agent C): /declaration/[code] (A4 print, §13), /csc (operator code entry), /verify/[code] (public QR summary, masked)
 // POST /api/twilio/*     TwiML webhooks; 503 JSON "Twilio key not set" when unconfigured (agent D)
 
 export interface HealthResponse {

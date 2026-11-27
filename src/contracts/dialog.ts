@@ -49,7 +49,8 @@ export type Intent =
   | 'delete_data'
   | 'someone_else'
   | 'off_topic'
-  | 'abuse';
+  | 'abuse'
+  | 'code_request'; // E34: "code" / "mera code" → read the latest code again (regenerate if expired)
 
 /** Output of `extract(questionKey, text)` (§7.6). `value` type depends on `field`. */
 export interface Extraction {
@@ -67,6 +68,9 @@ export interface TurnInput {
   silence?: boolean; // the user said nothing (E25)
   extraction?: Extraction; // supplied by the engine (LLM or rules); the dialog falls back to rules if absent
   stt?: SttProvider;
+  /** Voice-match result of THIS turn's audio vs the worker's enrolled print (§9.4). Set server-side only
+   *  (phone path via the sidecar); the public /api/turn body never accepts it. Absent = 'unknown'. */
+  voice?: VoiceMatch;
 }
 
 /** One site line of a week (multi-site weeks have several; days must sum to the week total). */
@@ -82,7 +86,8 @@ export interface WeekLine {
   workType: WorkType;
 }
 
-export type Flow = 'weekly' | 'onboarding';
+/** 'merge' = §4.5 number change (can also be entered as a branch of onboarding); 'contractor' = §4.7 batch call. */
+export type Flow = 'weekly' | 'onboarding' | 'merge' | 'contractor';
 
 /**
  * Persisted between turns (calls.session_json). Treat as OPAQUE outside agent B, except the
@@ -115,6 +120,44 @@ export interface DialogContext {
   countedDaysExcludingWeek: number; // counted days in the 365-day window EXCLUDING state.weekStart
   allowedWeeks: [ISODate, ISODate]; // [current week, previous week]
   phoneActiveWorkers: number; // onboarding: active workers already on this phone (F1 cap = 3)
+
+  // ── added 27 Nov evening (all optional; the engine fills them when relevant) ──
+  /** §4.5: existing workers fuzzy-matching the name / father's name / village given so far (usually 1–3). */
+  mergeCandidates?: MergeCandidate[];
+  /** §4.7: the batch a 'contractor' call is about. */
+  contractorBatch?: ContractorBatch | null;
+  /** E34: the worker's latest declaration code, if any. */
+  latestDeclaration?: { code: string; expired: boolean } | null;
+  /** §4.7: set when the worker's current contractor has a trusted phone and the worker was never asked; the
+   *  weekly flow then asks "Kya hum Sharma ji se aapke din confirm kar sakte hain?" once, after the save. */
+  askContractorConsent?: { contractorId: string; contractorName: string } | null;
+}
+
+/** §4.5 merge-on-new-number candidate. */
+export interface MergeCandidate {
+  workerId: string;
+  nameSpoken: string;
+  nameLatin: string | null;
+  fatherNameSpoken: string | null;
+  village: string | null;
+  district: string | null;
+  /** Most recent first (last 1–2 site-weeks); the worker's "last site / contractor" answer must match one. */
+  lastSites: { siteName: string; siteNameLatin: string; contractorName?: string; contractorNameLatin?: string }[];
+  /** 1:1 voice check of this call vs the candidate's print; 'unknown' when the sidecar is off. */
+  voice: VoiceMatch;
+}
+
+/** §4.7 contractor batch call: names only (never days), batches of 10, exception-based. */
+export interface ContractorBatch {
+  contractorId: string;
+  contractorName: string;
+  contractorPhone: string | null;
+  siteId: string;
+  siteName: string; // as spoken
+  siteNameLatin: string;
+  weekStart: ISODate;
+  /** Consenting workers who logged this site-week with this contractor. */
+  workers: { id: string; name: string }[];
 }
 
 export interface NewWorker {
@@ -152,7 +195,18 @@ export type Effect =
   | { type: 'generateDeclaration'; workerId: string; state?: StateCode }
   | { type: 'deleteWorker'; workerId: string; reason: 'withdrew_consent' | 'dashboard' }
   | { type: 'doNotCall'; phone: string }
-  | { type: 'setContractorConsent'; workerId: string; consent: boolean };
+  | { type: 'setContractorConsent'; workerId: string; consent: boolean }
+  /** §4.7: contractor "haan" → contractor_confirmed for confirmedWorkerIds; named-as-wrong → contractor_disputed
+   *  flag (entry kept, E37); F14 contractor_unreliable when he disputes > 50%. */
+  | {
+      type: 'contractorAnswer';
+      contractorId: string;
+      siteId: string;
+      weekStart: ISODate;
+      confirmedWorkerIds: string[];
+      disputedWorkerIds: string[];
+      callId: string;
+    };
 
 export type EffectType = Effect['type'];
 
@@ -191,6 +245,8 @@ export interface StartCallInput {
   direction?: CallDirection; // default 'simulated'
   purpose?: CallPurpose; // default = flow
   weekStart?: ISODate; // default current week; must be current or previous (§5)
+  contractorId?: string; // required for 'contractor'
+  siteId?: string; // required for 'contractor'
 }
 
 export interface TurnRequest {
@@ -198,6 +254,7 @@ export interface TurnRequest {
   dtmf?: string;
   silence?: boolean;
   stt?: SttProvider; // which STT path produced `text` ('typed' when typed in the simulator)
+  voice?: VoiceMatch; // server-side callers only (Twilio route); never parsed from the public /api/turn body
 }
 
 /** Response of POST /api/call/start and POST /api/turn. */
