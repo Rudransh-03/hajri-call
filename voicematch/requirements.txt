@@ -1,0 +1,17 @@
+# Hajri Call voicematch sidecar: Python 3.11, CPU only. All versions pinned.
+# torch==2.4.1 is installed FIRST from the PyTorch CPU wheel index (https://download.pytorch.org/whl/cpu),
+# so pip never pulls the multi-GB CUDA build. See Dockerfile.
+# resemblyzer==0.1.4 is installed LAST with --no-deps: its metadata asks for `webrtcvad` (source-only,
+# needs gcc) and the legacy `typing` backport. webrtcvad-wheels provides the same `webrtcvad` module prebuilt.
+fastapi==0.115.6
+uvicorn==0.32.1
+python-multipart==0.0.20
+numpy==1.26.4
+scipy==1.13.1
+librosa==0.10.2.post1
+numba==0.60.0
+llvmlite==0.43.0
+soundfile==0.12.1
+soxr==0.5.0.post1
+scikit-learn==1.5.2
+webrtcvad-wheels==2.0.14

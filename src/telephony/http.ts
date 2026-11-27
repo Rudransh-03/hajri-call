@@ -68,3 +68,33 @@ export function forbidden(): Response {
 export function sttKeysPresent(): boolean {
   return config.keys.wispr || config.keys.sarvam;
 }
+
+export type WebhookForm = Awaited<ReturnType<typeof readForm>>;
+
+/**
+ * A Twilio webhook route: 503 JSON when unconfigured, 403 on a bad signature, TwiML otherwise.
+ * `run` loads the heavy module lazily. Any error → `fallback()` TwiML (never a 500 to Twilio).
+ */
+export function twimlWebhook(
+  name: string,
+  run: (req: Request, form: WebhookForm) => Promise<string>,
+  fallback: () => string,
+): (req: Request) => Promise<Response> {
+  return async (req: Request) => {
+    if (!twilioConfigured()) return notConfigured();
+    const form = await readForm(req);
+    if (!verifySignature(req, form.pairs)) return forbidden();
+    try {
+      return twiml(await run(req, form));
+    } catch (e) {
+      const { log } = await import('@/lib/logger');
+      log.error(`twilio.${name}_failed`, { error: e instanceof Error ? e.message : String(e) });
+      return twiml(fallback());
+    }
+  };
+}
+
+/** GET on a webhook URL (e.g. opened in a browser): 503 when unconfigured, else 405. */
+export function webhookGet(): Response {
+  return twilioConfigured() ? jsonError(405, 'POST only (Twilio webhook)') : notConfigured();
+}

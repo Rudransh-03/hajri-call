@@ -105,7 +105,7 @@ export function reject(): string {
 }
 
 function hintsAttr(hints: string[]): string {
-  const clean = Array.from(new Set(hints.map((h) => h.replace(/[,\n\r]+/g, ' ').trim()).filter(Boolean)));
+  const clean = Array.from(new Set(hints.map((h) => h.replace(/[,\s]+/g, ' ').trim()).filter(Boolean)));
   let out = '';
   for (const h of clean) {
     const next = out ? `${out},${h}` : h;
@@ -163,9 +163,11 @@ export function turnTwiml(opts: {
   if (opts.done) return response(says, hangup());
   if (opts.mode === 'record') return response(says, record(opts.action), redirect(opts.silenceUrl));
   if (opts.mode === 'gather') return response(gatherSpeech(opts.action, says, opts.hints ?? []), redirect(opts.silenceUrl));
+  // The dialog's `keypad_fallback` prompt (days or yes/no variant) already explains the keys.
   let hint = '';
-  if (opts.expects === 'yesno') hint = say(PHONE_LINES.keypadYesNo.deva, voice);
-  else if (!opts.prompts.some((p) => p.key === 'keypad_fallback')) hint = say(PHONE_LINES.keypadDays.deva, voice);
+  if (!opts.prompts.some((p) => p.key === 'keypad_fallback')) {
+    hint = say((opts.expects === 'yesno' ? PHONE_LINES.keypadYesNo : PHONE_LINES.keypadDays).deva, voice);
+  }
   return response(gatherKeypad(opts.action, says + hint), redirect(opts.silenceUrl));
 }
 

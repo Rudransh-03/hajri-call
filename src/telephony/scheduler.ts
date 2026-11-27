@@ -177,7 +177,8 @@ export function callbackDue(now: Date): Date {
 
 // ───────────────────────── Which week a call logs (§5, §4.3) ─────────────────────────
 
-export type CallKind = 'scheduled' | 'retry' | 'callback';
+/** 'contractor' = §4.7 batch call (no retry, no cadence: "no answer → nothing changes"). */
+export type CallKind = 'scheduled' | 'retry' | 'callback' | 'contractor';
 
 /**
  * The week a phone call should log. Only the current and previous week are loggable.
@@ -194,7 +195,7 @@ export function pickWeekStart(opts: {
 }): ISODate {
   const current = weekStartOf(opts.now);
   const previous = addWeeks(current, -1);
-  if (opts.kind === 'scheduled') return current;
+  if (opts.kind === 'scheduled' || opts.kind === 'contractor') return current;
   if (opts.kind === 'retry') {
     const original = weekStartOf(new Date((opts.attemptDue ?? opts.now).getTime() - RETRY_DELAY_MS));
     return original === previous && opts.isEmpty(previous) ? previous : current;
@@ -204,6 +205,7 @@ export function pickWeekStart(opts: {
 
 /** Kind of a schedule row. Callbacks are stored with attempt 0 (not one of the 2 cycle attempts). */
 export function callKindOf(row: { purpose: string | null; attempt: number | null }): CallKind {
+  if (row.purpose === 'contractor') return 'contractor';
   if ((row.attempt ?? 1) <= 0) return 'callback';
   if ((row.attempt ?? 1) >= 2 || row.purpose === 'retry') return 'retry';
   return 'scheduled';

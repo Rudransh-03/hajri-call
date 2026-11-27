@@ -8,7 +8,8 @@
  * A closed cycle is the row whose status is 'done' (week logged) or 'empty' (all attempts unanswered).
  * attempt = 0 marks a worker-initiated callback (missed call / "Call my phone"); it is not one of the
  * 2 cycle attempts. A missed-call callback row shares its id with the inbound `calls` row, which
- * holds the number (call_schedule has no phone column).
+ * holds the number (call_schedule has no phone column). A contractor row (§4.7, purpose 'contractor')
+ * carries its target in the id: `ctr:<contractorId>:<weekStart>:<siteId>` (see ./contractor.ts).
  */
 import type { CallMode, CallPurpose, ISODate } from '@/contracts';
 import { getDb } from '@/db';
@@ -32,6 +33,7 @@ import {
   type CallKind,
   type HistoryItem,
 } from './scheduler';
+import { contractorCalledThisWeek, contractorScheduleId, enqueueContractorCalls, parseContractorScheduleId } from './contractor';
 import { createCall, publicBaseUrl, twilioCreds, webhookUrl, type FetchLike } from './twilio';
 
 export type ScheduleStatus =
@@ -185,7 +187,8 @@ function closeCycle(row: ScheduleRow, result: 'logged' | 'empty', now: Date): vo
  * remain (E1, E2; E3: a call dropped before "haan" saved nothing), else the cycle is empty.
  */
 export function finishAttempt(row: ScheduleRow, answered: boolean, weekStart: ISODate | null, now: Date): void {
-  if (callKindOf(row) === 'callback') {
+  const kind = callKindOf(row);
+  if (kind === 'callback' || kind === 'contractor') {
     setStatus(row.id, answered ? 'done' : 'no_answer');
     return;
   }
@@ -241,10 +244,12 @@ function sweepStale(now: Date): void {
 export interface CallTarget {
   phone: string;
   workerId: string | null;
-  flow: 'weekly' | 'onboarding';
+  flow: 'weekly' | 'onboarding' | 'contractor';
   purpose: CallPurpose;
   kind: CallKind;
   weekStart: ISODate | null;
+  contractorId?: string;
+  siteId?: string;
 }
 
 export interface DueCall {
@@ -267,8 +272,27 @@ function inboundPhone(callId: string): string | null {
   return r?.phone ?? null;
 }
 
+function contractorPhone(contractorId: string): { phone: string | null; trusted: boolean } | null {
+  const r = getDb().prepare('SELECT phone, phone_trusted FROM contractors WHERE id = ?').get(contractorId) as
+    | { phone: string | null; phone_trusted: number | null }
+    | undefined;
+  return r ? { phone: r.phone, trusted: r.phone_trusted === 1 } : null;
+}
+
+function contractorTarget(contractorId: string, siteId: string, weekStart: ISODate): CallTarget | { skip: string } {
+  const c = contractorPhone(contractorId);
+  if (!c || !c.phone) return { skip: 'no_phone' };
+  if (!c.trusted) return { skip: 'contractor_unverified' }; // F8
+  if (repo.isDoNotCall(c.phone)) return { skip: 'do_not_call' }; // E32
+  return { phone: c.phone, workerId: null, flow: 'contractor', purpose: 'contractor', kind: 'contractor', weekStart, contractorId, siteId };
+}
+
 export function resolveTarget(row: ScheduleRow, now: Date): CallTarget | { skip: string } {
   const kind = callKindOf(row);
+  if (kind === 'contractor') {
+    const c = parseContractorScheduleId(row.id);
+    return c ? contractorTarget(c.contractorId, c.siteId, c.weekStart) : { skip: 'bad_contractor_row' };
+  }
   if (!row.worker_id) {
     const phone = inboundPhone(row.id);
     if (!phone) return { skip: 'no_phone' };
@@ -314,7 +338,15 @@ async function placeRow(row: ScheduleRow, t: CallTarget, now: Date, fetchImpl?: 
   const url = publicBaseUrl();
   if (!url || !twilioCreds()) return base;
   if (!setStatus(row.id, 'placing', ['pending'])) return { ...base, skipped: 'already_claimed' };
-  const q = { scheduleId: row.id, flow: t.flow, workerId: t.workerId ?? undefined, purpose: t.purpose, weekStart: t.weekStart ?? undefined };
+  const q = {
+    scheduleId: row.id,
+    flow: t.flow,
+    workerId: t.workerId ?? undefined,
+    purpose: t.purpose,
+    weekStart: t.weekStart ?? undefined,
+    contractorId: t.contractorId,
+    siteId: t.siteId,
+  };
   const res = await createCall(
     { to: t.phone, url: webhookUrl(url, 'voice', q), statusCallback: webhookUrl(url, 'status', { scheduleId: row.id, weekStart: t.weekStart ?? undefined }) },
     twilioCreds(),
@@ -337,6 +369,11 @@ async function placeRow(row: ScheduleRow, t: CallTarget, now: Date, fetchImpl?: 
 export async function runDue(now: Date, opts: { place?: boolean; fetchImpl?: FetchLike; limit?: number } = {}): Promise<DueCall[]> {
   sweepStale(now);
   ensureScheduled(now);
+  try {
+    enqueueContractorCalls(now);
+  } catch (e) {
+    log.warn('telephony.contractor_enqueue_failed', { error: String(e) });
+  }
   const rows = getDb()
     .prepare(`SELECT * FROM call_schedule WHERE status = 'pending' AND due_at <= ? ORDER BY due_at ASC LIMIT ?`)
     .all(now.toISOString(), opts.limit ?? 25) as ScheduleRow[];
@@ -365,34 +402,42 @@ export function onVoiceAnswered(scheduleId: string): void {
   setStatus(scheduleId, 'answered', ['pending', 'placing', 'placed']);
 }
 
-/** End an engine call left 'in_progress' because the line dropped (E3). */
-function endDanglingCall(row: ScheduleRow): void {
-  const phone = row.worker_id ? null : inboundPhone(row.id);
+/** The engine call left 'in_progress' because the line dropped mid-call (E3), if any. */
+function danglingCallFor(row: ScheduleRow): string | null {
+  const ctr = parseContractorScheduleId(row.id);
+  const phone = row.worker_id ? null : ctr ? contractorPhone(ctr.contractorId)?.phone ?? null : inboundPhone(row.id);
   const r = getDb()
     .prepare(
-      `SELECT id FROM calls WHERE direction = 'outbound' AND outcome = 'in_progress' AND started_at >= ?
+      `SELECT id FROM calls WHERE direction IN ('outbound', 'inbound') AND outcome = 'in_progress' AND started_at >= ?
          AND (worker_id = ? OR phone = ?) ORDER BY started_at DESC LIMIT 1`,
     )
     .get(new Date(Date.parse(row.due_at) - 60_000).toISOString(), row.worker_id ?? '', phone ?? '') as { id: string } | undefined;
-  if (r) repo.endCall(r.id, 'dropped');
+  return r?.id ?? null;
 }
 
-/** Twilio's final call status for a placed call (idempotent: Twilio may retry callbacks). */
-export function onCallStatus(ev: { scheduleId: string | null; weekStart: string | null; status: string }, now: Date): { handled: boolean } {
+/**
+ * Twilio's final call status for a placed call (idempotent: Twilio may retry callbacks).
+ * Returns the engine call still marked in progress, so the caller can end it as dropped (E3).
+ */
+export function onCallStatus(
+  ev: { scheduleId: string | null; weekStart: string | null; status: string },
+  now: Date,
+): { handled: boolean; danglingCallId?: string } {
   if (!ev.scheduleId) return { handled: false };
   const row = getRow(ev.scheduleId);
   if (!row || !OPEN.includes(row.status as ScheduleStatus)) return { handled: false };
   const answered = row.status === 'answered' && ev.status === 'completed';
+  let dangling: string | null = null;
   if (answered) {
     try {
-      endDanglingCall(row);
+      dangling = danglingCallFor(row);
     } catch (e) {
-      log.warn('telephony.end_dangling_failed', { error: String(e) });
+      log.warn('telephony.dangling_lookup_failed', { error: String(e) });
     }
   }
   const weekStart = ev.weekStart && /^\d{4}-\d{2}-\d{2}$/.test(ev.weekStart) ? ev.weekStart : null;
   finishAttempt(row, answered, weekStart, now);
-  return { handled: true };
+  return dangling ? { handled: true, danglingCallId: dangling } : { handled: true };
 }
 
 export type MissedCallResult =
@@ -426,24 +471,77 @@ export function onMissedCall(rawPhone: string, now: Date): MissedCallResult {
 
 export type PlaceNowResult =
   | { ok: true; call: DueCall }
-  | { ok: false; status: 404 | 409 | 429 | 502 | 503; error: string };
+  | { ok: false; status: 400 | 404 | 409 | 429 | 502 | 503; error: string };
 
-/** "Call my phone": place a call to this worker right now (same week rule as a callback). */
-export async function placeNow(workerId: string, now: Date, fetchImpl?: FetchLike): Promise<PlaceNowResult> {
+export interface PlaceNowRequest {
+  workerId?: string;
+  phone?: string;
+  purpose?: 'weekly' | 'onboarding' | 'contractor';
+  contractorId?: string;
+  siteId?: string;
+  weekStart?: ISODate;
+}
+
+function lastOutboundTo(phone: string): Date | null {
+  const r = getDb()
+    .prepare(`SELECT MAX(started_at) AS at FROM calls WHERE phone = ? AND direction = 'outbound'`)
+    .get(phone) as { at: string | null } | undefined;
+  return r?.at ? new Date(r.at) : null;
+}
+
+/**
+ * "Call my phone" / manual dial: place one call now.
+ *  - {workerId} or {phone} of a known worker → weekly call (same week rule as a missed-call callback);
+ *  - {phone} of an unknown number → onboarding call;
+ *  - {purpose:'contractor', contractorId, siteId} → §4.7 batch call (trusted phone only, once per week).
+ * Debounced to one call per worker/number per 10 minutes.
+ */
+export async function placeNow(req: PlaceNowRequest, now: Date, fetchImpl?: FetchLike): Promise<PlaceNowResult> {
+  if (!publicBaseUrl() || !twilioCreds()) return { ok: false, status: 503, error: 'Twilio not configured' };
+
+  if (req.purpose === 'contractor') {
+    if (!req.contractorId || !req.siteId) return { ok: false, status: 400, error: 'contractorId and siteId are required' };
+    const weekStart = req.weekStart ?? pickWeekStart({ now, kind: 'contractor', isEmpty: () => false });
+    if (contractorCalledThisWeek(req.contractorId, weekStart)) return { ok: false, status: 429, error: 'This contractor was already called for that week' };
+    const t = contractorTarget(req.contractorId, req.siteId, weekStart);
+    if ('skip' in t) return { ok: false, status: t.skip === 'no_phone' ? 404 : 409, error: `Cannot call contractor: ${t.skip}` };
+    const id = insertRow({ id: contractorScheduleId(req.contractorId, weekStart, req.siteId), workerId: null, dueAt: now, purpose: 'contractor', attempt: 1 });
+    return finishPlace(await placeRow(getRow(id) as ScheduleRow, t, now, fetchImpl));
+  }
+
+  let workerId = req.workerId;
+  let phone: string | null = null;
+  if (!workerId) {
+    phone = req.phone ? normalizePhone(req.phone) : null;
+    if (!phone) return { ok: false, status: 400, error: 'Give a workerId or a valid phone number' };
+    workerId = repo.findWorkerByPhone(phone)?.id;
+  }
+
+  if (!workerId) {
+    const p = phone as string;
+    if (repo.isDoNotCall(p)) return { ok: false, status: 409, error: 'Number is on the do-not-call list' };
+    if (!shouldCallBack(lastOutboundTo(p), now)) return { ok: false, status: 429, error: 'This number was called in the last 10 minutes' };
+    const id = insertRow({ workerId: null, dueAt: now, purpose: 'onboarding', attempt: 0 });
+    const t: CallTarget = { phone: p, workerId: null, flow: 'onboarding', purpose: 'onboarding', kind: 'callback', weekStart: null };
+    return finishPlace(await placeRow(getRow(id) as ScheduleRow, t, now, fetchImpl));
+  }
+
   const w = repo.getWorker(workerId);
   if (!w || w.status === 'deleted') return { ok: false, status: 404, error: 'Worker not found' };
-  const phone = repo.getActivePhone(workerId);
-  if (!phone) return { ok: false, status: 409, error: 'Worker has no active phone number' };
-  if (repo.isDoNotCall(phone)) return { ok: false, status: 409, error: 'Number is on the do-not-call list' };
+  const target = phone ?? repo.getActivePhone(workerId);
+  if (!target) return { ok: false, status: 409, error: 'Worker has no active phone number' };
+  if (repo.isDoNotCall(target)) return { ok: false, status: 409, error: 'Number is on the do-not-call list' };
   const last = getDb()
     .prepare(`SELECT MAX(due_at) AS at FROM call_schedule WHERE worker_id = ? AND attempt = 0`)
     .get(workerId) as { at: string | null };
   if (!shouldCallBack(last.at ? new Date(last.at) : null, now)) {
     return { ok: false, status: 429, error: 'A call to this worker was placed in the last 10 minutes' };
   }
-  if (!publicBaseUrl() || !twilioCreds()) return { ok: false, status: 503, error: 'Twilio not configured' };
   const id = insertRow({ workerId, dueAt: now, purpose: 'weekly', attempt: 0 });
   const row = getRow(id) as ScheduleRow;
-  const call = await placeRow(row, targetForWorker(row, workerId, phone, 'callback', now), now, fetchImpl);
+  return finishPlace(await placeRow(row, targetForWorker(row, workerId, target, 'callback', now), now, fetchImpl));
+}
+
+function finishPlace(call: DueCall): PlaceNowResult {
   return call.placed ? { ok: true, call } : { ok: false, status: 502, error: call.error ?? 'Twilio call failed' };
 }

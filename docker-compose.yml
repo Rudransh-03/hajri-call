@@ -16,7 +16,12 @@ services:
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      TWILIO_VOICE: ${TWILIO_VOICE:-}
+      TWILIO_TICK_MS: ${TWILIO_TICK_MS:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-}
       VOICEMATCH_URL: ${VOICEMATCH_URL:-http://voicematch:8000}
+      VOICEMATCH_THRESHOLD: ${VOICEMATCH_THRESHOLD:-0.75}
       DEMO_MODE: ${DEMO_MODE:-1}
     restart: unless-stopped
     healthcheck:
@@ -26,9 +31,14 @@ services:
       start_period: 20s
       retries: 5
 
+  # Optional (spec §9.4), CPU only. Never built by a plain `docker compose up`.
+  # The app reaches it at http://voicematch:8000; without it every voice result is 'unknown'.
   voicematch:
     profiles: ["voice"]
     build: ./voicematch
+    image: hajri-voicematch:local
     ports:
-      - "8000:8000"
+      - "${VOICEMATCH_PORT:-8000}:8000"
+    environment:
+      VOICEMATCH_THRESHOLD: ${VOICEMATCH_THRESHOLD:-0.75}
     restart: unless-stopped
