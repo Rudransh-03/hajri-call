@@ -10,13 +10,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# libsndfile: soundfile's Linux arm64 wheel doesn't bundle it (librosa imports soundfile at first use).
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 # 1) CPU-only torch from the PyTorch CPU index (x86_64: +cpu wheel, arm64: plain wheel; no CUDA).
 # 2) Everything else, pinned. 3) Resemblyzer without its deps (see requirements.txt).
 RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 \
  && pip install -r requirements.txt \
  && pip install --no-deps resemblyzer==0.1.4 \
- && python -c "import resemblyzer, webrtcvad, librosa, torch; print('torch', torch.__version__)"
+ && python -c "import resemblyzer, webrtcvad, librosa, librosa.feature, soundfile, torch; print('torch', torch.__version__, 'sndfile', soundfile.__libsndfile_version__)"
 
 COPY app.py .
 

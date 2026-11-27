@@ -32,9 +32,9 @@ const PROVIDERS: Record<ProviderId, ProviderMeta> = {
     fallback: 'Sarvam → browser speech recognition → typed input',
   },
   sarvam: {
-    label: 'Sarvam AI (speech-to-text, TTS, LLM)',
-    role: 'Backup Hindi speech-to-text, Bulbul voice, LLM extractor',
-    fallback: 'Browser speech / typed input; browser speechSynthesis',
+    label: 'Sarvam AI (speech-to-text)',
+    role: 'Backup Hindi speech-to-text when Wispr fails or has no key',
+    fallback: 'Browser speech recognition / Twilio speech → typed or keypad input',
   },
   gemini: {
     label: 'Gemini (answer extractor)',
