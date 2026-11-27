@@ -166,3 +166,13 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts.slice(0, 2).map((p) => Array.from(p)[0] ?? '').join('') || '?').toUpperCase();
 }
+
+/** Display name: Latin form when stored (searchable, camera-friendly), else as spoken. */
+export function workerDisplayName(w: { nameLatin: string | null; nameSpoken: string }): string {
+  return (w.nameLatin && w.nameLatin.trim()) || w.nameSpoken;
+}
+
+/** True for the seeded demo worker Ramesh Kumar (listed first in /call, spec §15). */
+export function isRamesh(w: { nameLatin: string | null; nameSpoken: string }): boolean {
+  return /ramesh\s*kumar/i.test(w.nameLatin ?? '') || /ramesh\s*kumar|रमेश\s*कुमार/i.test(w.nameSpoken);
+}
