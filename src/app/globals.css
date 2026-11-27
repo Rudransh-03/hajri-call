@@ -71,6 +71,33 @@
   -webkit-touch-callout: none;
 }
 
+/* Declaration print (spec §13): A4, nav/buttons hidden, badge colours kept. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .sheet {
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .avoid-break {
+    break-inside: avoid;
+  }
+}
+.sheet {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

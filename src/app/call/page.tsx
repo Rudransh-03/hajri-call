@@ -3,7 +3,7 @@ import { repo } from '@/db/repo';
 import { allowedWeeks } from '@/domain/week';
 import { now } from '@/lib/clock';
 import { config } from '@/lib/config';
-import { CallSimulator, type SimWeek, type SimWorker } from '@/components/call/CallSimulator';
+import { CallSimulator, type SimContractor, type SimWeek, type SimWorker } from '@/components/call/CallSimulator';
 import { isRamesh, workerDisplayName } from '@/components/labels';
 
 // Reads the DB (workers) and the demo clock on every request.
@@ -29,6 +29,28 @@ export default async function CallPage({ searchParams }: { searchParams: Promise
     loadError = `Could not load workers: ${e instanceof Error ? e.message : String(e)}`;
   }
 
+  // Site → latest contractor pairs for the simulated contractor batch call (§4.7).
+  const contractors: SimContractor[] = [];
+  try {
+    const districts = [...new Set(repo.listSites().map((s) => s.district).filter((d): d is string => !!d))];
+    const seen = new Set<string>();
+    for (const d of districts) {
+      for (const k of repo.sitesInDistrict(d)) {
+        if (!k.contractorId || seen.has(`${k.siteId}|${k.contractorId}`)) continue;
+        seen.add(`${k.siteId}|${k.contractorId}`);
+        contractors.push({
+          siteId: k.siteId,
+          siteName: k.siteNameLatin || k.siteName,
+          contractorId: k.contractorId,
+          contractorName: k.contractorNameLatin || k.contractorName || 'Thekedar',
+          trusted: repo.getContractor(k.contractorId)?.phoneTrusted ?? false,
+        });
+      }
+    }
+  } catch {
+    /* contractor list is optional */
+  }
+
   const [current, previous] = allowedWeeks(now());
   const weeks: SimWeek[] = [
     { value: 'current', weekStart: current },
@@ -50,7 +72,7 @@ export default async function CallPage({ searchParams }: { searchParams: Promise
         </p>
       </header>
       {loadError && <p className="rounded-xl bg-red-50 p-3 font-semibold text-red-900">{loadError}</p>}
-      <CallSimulator workers={workers} weeks={weeks} initialWorkerId={initialWorkerId} serverStt={serverStt} />
+      <CallSimulator workers={workers} weeks={weeks} contractors={contractors} initialWorkerId={initialWorkerId} serverStt={serverStt} />
     </div>
   );
 }

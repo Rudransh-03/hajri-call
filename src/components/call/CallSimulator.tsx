@@ -52,12 +52,22 @@ export interface SimWorker {
   eligible: boolean;
 }
 
+/** A site + its latest contractor, for the simulated contractor batch call (§4.7). */
+export interface SimContractor {
+  siteId: string;
+  siteName: string;
+  contractorId: string;
+  contractorName: string;
+  trusted: boolean;
+}
+
 export interface SimWeek {
   value: 'current' | 'previous';
   weekStart: string;
 }
 
 type Status = 'idle' | 'live' | 'ended';
+type CallKind = 'weekly' | 'onboarding' | 'contractor';
 type Heard = NonNullable<TurnResponse['heard']>;
 type Bubble =
   | { id: number; kind: 'system'; prompt: PromptOut }
@@ -138,11 +148,13 @@ function fmtClock(sec: number): string {
 export function CallSimulator({
   workers,
   weeks,
+  contractors = [],
   initialWorkerId,
   serverStt,
 }: {
   workers: SimWorker[];
   weeks: SimWeek[];
+  contractors?: SimContractor[];
   initialWorkerId?: string;
   serverStt: 'wispr' | 'sarvam' | null;
 }) {
@@ -152,7 +164,10 @@ export function CallSimulator({
   const [workerId, setWorkerId] = useState(initialWorkerId ?? workers[0]?.id ?? '');
   const [weekChoice, setWeekChoice] = useState<SimWeek['value']>('current');
   const [phone, setPhone] = useState('');
-  const [connecting, setConnecting] = useState<null | 'weekly' | 'onboarding'>(null);
+  const [contractorKey, setContractorKey] = useState(contractors[0] ? `${contractors[0].siteId}|${contractors[0].contractorId}` : '');
+  const [connecting, setConnecting] = useState<null | CallKind>(null);
+  const [callKind, setCallKind] = useState<CallKind>('weekly');
+  const [callTitle, setCallTitle] = useState('Hajri Call');
   const [startError, setStartError] = useState<string | null>(null);
 
   // ── call ──
@@ -331,10 +346,13 @@ export function CallSimulator({
     setStartedAt(null);
   };
 
-  const startCall = async (input: StartCallInput, kind: 'weekly' | 'onboarding') => {
+  const startCall = async (input: StartCallInput, kind: CallKind, title: string) => {
     if (connecting || busyRef.current) return;
     resetCall();
     setConnecting(kind);
+    setCallKind(kind);
+    setCallTitle(title);
+    if (kind !== 'weekly') setProgress(null);
     try {
       const r = await postJson<TurnResponse>('/api/call/start', input);
       setStartedAt(Date.now());
@@ -355,7 +373,7 @@ export function CallSimulator({
     }
     const wk = weeks.find((w) => w.value === weekChoice);
     setCallPhone(selected?.phoneMasked ?? null);
-    void startCall({ flow: 'weekly', workerId, weekStart: wk?.weekStart, channel: 'browser', direction: 'simulated' }, 'weekly');
+    void startCall({ flow: 'weekly', workerId, weekStart: wk?.weekStart, channel: 'browser', direction: 'simulated' }, 'weekly', selected?.name ?? 'Worker');
   };
 
   const startMissedCall = () => {
@@ -365,7 +383,22 @@ export function CallSimulator({
       return;
     }
     setCallPhone(e164);
-    void startCall({ flow: 'onboarding', phone: e164, channel: 'browser', direction: 'simulated' }, 'onboarding');
+    void startCall({ flow: 'onboarding', phone: e164, channel: 'browser', direction: 'simulated' }, 'onboarding', 'New caller / नया कॉलर');
+  };
+
+  const startContractorCall = () => {
+    const c = contractors.find((x) => `${x.siteId}|${x.contractorId}` === contractorKey);
+    if (!c) {
+      setStartError('पहले साइट/ठेकेदार चुनिए / Pick a site and contractor first');
+      return;
+    }
+    const wk = weeks.find((w) => w.value === weekChoice);
+    setCallPhone(null);
+    void startCall(
+      { flow: 'contractor', contractorId: c.contractorId, siteId: c.siteId, weekStart: wk?.weekStart, channel: 'browser', direction: 'simulated' },
+      'contractor',
+      `${c.contractorName} (ठेकेदार) · ${c.siteName}`,
+    );
   };
 
   const sendTurn = async (req: TurnRequest) => {
@@ -407,12 +440,24 @@ export function CallSimulator({
     void sendTurn({ text: t, stt: 'typed' });
   };
 
-  const hangUp = () => {
+  const hangUp = async () => {
     stopSpeaking();
     stopListening();
+    const id = callIdRef.current;
     setStatus('ended');
     setOutcome('dropped');
     addNote('info', 'आपने कॉल काटी: आखिरी "haan" के बाद का कुछ सेव नहीं हुआ / You hung up — nothing after the last "haan" was saved (E3)');
+    if (!id) return;
+    try {
+      // B's endpoint; a 404 (not deployed yet) is ignored — the local end state already stands.
+      const res = await fetch(`/api/call/${encodeURIComponent(id)}/hangup`, { method: 'POST' });
+      if (res.ok) {
+        const d = (await res.json().catch(() => null)) as { outcome?: CallOutcome } | null;
+        if (d?.outcome) setOutcome(d.outcome);
+      }
+    } catch {
+      /* offline: keep the local state */
+    }
   };
 
   const startAgain = () => {
@@ -592,7 +637,7 @@ export function CallSimulator({
   const lastPrompt = [...bubbles].reverse().find((b): b is Extract<Bubble, { kind: 'system' }> => b.kind === 'system')?.prompt;
   const shownChoices = choices.length > 0 ? choices : fallbackChoices(expects, lastPrompt?.key);
   const numberPad = shownChoices.length >= 6 && shownChoices.every((c) => /^\d+$/.test(c.value));
-  const displayName = callWorker?.name ?? (connecting === 'onboarding' || callPhone?.startsWith('+') ? 'New caller / नया कॉलर' : selected?.name) ?? 'Hajri Call';
+  const displayName = callWorker?.name ?? callTitle;
   const listening = micState === 'listening' || micState === 'starting';
   const micLabel =
     micMode === 'server' ? (serverStt === 'sarvam' ? 'Sarvam' : 'Wispr') : micMode === 'browser' ? 'Browser hi-IN' : 'Typed only';
@@ -625,6 +670,10 @@ export function CallSimulator({
             error={startError}
             onWeekly={startWeekly}
             onMissed={startMissedCall}
+            contractors={contractors}
+            contractorKey={contractorKey}
+            setContractorKey={setContractorKey}
+            onContractor={startContractorCall}
           />
         ) : (
           <>
@@ -790,7 +839,7 @@ export function CallSimulator({
                     </button>
                     <button
                       type="button"
-                      onClick={hangUp}
+                      onClick={() => void hangUp()}
                       className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white hover:bg-red-700"
                       title="Hang up / कॉल काटें"
                       aria-label="Hang up"
@@ -811,7 +860,7 @@ export function CallSimulator({
                   )}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  {callWorker || selected ? (
+                  {callWorker || (callKind === 'weekly' && selected) ? (
                     <Link href={`/worker/${(callWorker ?? selected)!.id}`} className="btn btn-secondary text-sm">
                       मज़दूर देखें / View worker
                     </Link>
@@ -857,10 +906,14 @@ function IdleScreen(props: {
   setWeekChoice: (v: SimWeek['value']) => void;
   phone: string;
   setPhone: (v: string) => void;
-  connecting: null | 'weekly' | 'onboarding';
+  connecting: null | CallKind;
   error: string | null;
   onWeekly: () => void;
   onMissed: () => void;
+  contractors: SimContractor[];
+  contractorKey: string;
+  setContractorKey: (v: string) => void;
+  onContractor: () => void;
 }) {
   const { workers, weeks, connecting } = props;
   return (
@@ -961,6 +1014,39 @@ function IdleScreen(props: {
         </button>
         <p className="text-xs text-stone-500">Free for the worker: we call back, ask consent, then name, age, village and site.</p>
       </form>
+
+      <details className="mt-4 rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <summary className="flex min-h-[48px] cursor-pointer items-center px-4 font-bold">
+          ठेकेदार कॉल <span className="en ml-1">/ Contractor call (§4.7)</span>
+        </summary>
+        <form
+          className="space-y-3 px-4 pb-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            props.onContractor();
+          }}
+        >
+          <div>
+            <label htmlFor="sim-contractor" className="label">
+              साइट · ठेकेदार <span className="en">/ Site · contractor</span>
+            </label>
+            <select id="sim-contractor" value={props.contractorKey} onChange={(e) => props.setContractorKey(e.target.value)} className="field">
+              {props.contractors.length === 0 && <option value="">— none —</option>}
+              {props.contractors.map((c) => (
+                <option key={`${c.siteId}|${c.contractorId}`} value={`${c.siteId}|${c.contractorId}`}>
+                  {c.siteName} · {c.contractorName}
+                  {c.trusted ? ' ✓' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" data-testid={TID.startContractorCall} disabled={!!connecting || props.contractors.length === 0} className="btn btn-secondary w-full">
+            <PhoneIcon />
+            {connecting === 'contractor' ? 'कॉल लग रही है… / Calling…' : 'ठेकेदार के रूप में कॉल करें / Call as contractor (ठेकेदार)'}
+          </button>
+          <p className="text-xs text-stone-500">Names only, never days; he says who is wrong. Uses the week chosen above. ✓ = phone named by 3+ unrelated workers.</p>
+        </form>
+      </details>
 
       {props.error && (
         <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-900">
@@ -1138,7 +1224,7 @@ function SidePanel(props: {
           <p className="mt-2 text-sm text-stone-700">
             CSC या साइबर कैफ़े पर यह कोड दिखाएँ <span className="en">/ Show this code at a CSC or cyber café · valid 30 days</span>
           </p>
-          <Link href={`/declaration/${code}`} className="mt-3 inline-flex font-semibold text-brand-700 underline underline-offset-4">
+          <Link href={`/declaration/${code}`} data-testid={TID.declarationLink} className="mt-3 inline-flex font-semibold text-brand-700 underline underline-offset-4">
             घोषणा पत्र खोलें / Open declaration →
           </Link>
         </section>

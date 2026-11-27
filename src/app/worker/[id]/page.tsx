@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import type { CallRecord, EntryView, Flag, Level } from '@/contracts';
 import { LEVELS } from '@/contracts';
 import { repo } from '@/db/repo';
+import { listDeclarations, type DeclarationRecord } from '@/domain/declaration';
 import { Chip, LevelBadge, SeverityBadge, SttBadge, VoiceMatchBadge } from '@/components/badges';
 import {
   FLAG_LABEL,
@@ -37,6 +38,12 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
   const entries = repo.listEntries(id);
   const calls = repo.listCalls(id);
   const flags = repo.listFlags({ workerId: id });
+  let decls: DeclarationRecord[] = [];
+  try {
+    decls = listDeclarations(id);
+  } catch {
+    /* none */
+  }
 
   // Group site lines by week (newest first, as the repo returns them).
   const weeks = new Map<string, EntryView[]>();
@@ -146,6 +153,23 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
           </div>
           {!deleted && (
             <div className="card space-y-4 p-5">
+              {decls.length > 0 && (
+                <div>
+                  <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500">घोषणा पत्र / Declarations</h2>
+                  <ul className="mt-2 space-y-1.5">
+                    {decls.map((d) => (
+                      <li key={d.code} className="flex flex-wrap items-center justify-between gap-2">
+                        <Link href={`/declaration/${d.code}`} className="font-mono text-lg font-bold tracking-widest text-brand-700 underline underline-offset-4">
+                          {d.code}
+                        </Link>
+                        <span className="text-xs text-stone-600">
+                          {d.state} · {d.expired ? 'expired' : `valid to ${fmtDate(d.expiresAt.slice(0, 10))}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <GenerateDeclaration workerId={w.id} states={states.length ? states : w.workState ? [w.workState] : []} eligible={progress.eligible} />
               <hr className="border-stone-200" />
               <DeleteWorker workerId={w.id} name={name} />

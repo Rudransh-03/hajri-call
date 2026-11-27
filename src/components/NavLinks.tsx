@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 const LINKS = [
   { href: '/call', hi: 'कॉल', en: 'Call' },
   { href: '/dashboard', hi: 'डैशबोर्ड', en: 'Dashboard' },
+  { href: '/csc', hi: 'CSC', en: 'Print' },
 ];
 
 export function NavLinks() {
@@ -12,7 +13,7 @@ export function NavLinks() {
   return (
     <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
       {LINKS.map((l) => {
-        const active = path === l.href || path.startsWith(`${l.href}/`) || (l.href === '/dashboard' && path.startsWith('/worker'));
+        const active = path === l.href || path.startsWith(`${l.href}/`) || (l.href === '/dashboard' && path.startsWith('/worker')) || (l.href === '/csc' && path.startsWith('/declaration'));
         return (
           <Link
             key={l.href}

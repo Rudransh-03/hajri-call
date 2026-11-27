@@ -13,3 +13,11 @@
 - **Dates** are formatted by hand in IST (fixed +05:30), so server and client output match (no hydration drift).
 - **Extra test ids (not in contracts):** `generate-declaration`, `worker-declaration-code`, `delete-worker`, `confirm-delete`, `demo-*`. E may use them; they can move into `testids.ts` if wanted.
 - **/demo** only renders controls when `config.demoMode`. It is labelled "Demo controls — time travel".
+
+## Wave 2 (27 Nov evening)
+- **/declaration/[code]:** server-rendered A4 sheet (`@page A4`, `.no-print`, header/footer `print:hidden`). The QR is an inline SVG from `qrcode.toString` on the server, pointing to `PUBLIC_BASE_URL/verify/<code>`, else the request origin from `x-forwarded-host`/`host` and `x-forwarded-proto` (default http). The page renders the frozen snapshot only; it never reads live entries. Unknown or expired code → friendly `CodeProblem` page (200, "code galat ya purana hai"). Contractor-certificate mode: same data, with the contractor's name and phone pre-filled and his signature/seal line.
+- **/verify/[code]:** initials, last 4 digits, district/state only, plus snapshot weeks/levels, flag count, completed-call dates up to the snapshot date, and the full sha256. An expired code still shows the issued record, with a red "expired" banner (inspectors scan old printouts); an unknown code shows the friendly page.
+- **/api/csc/lookup rate limit:** an in-memory Map of timestamps per IP (10 / 10 min). Every try counts, success or not. It is per process and resets on restart; a multi-instance deploy would move it into SQLite. A bad format, unknown or expired code all return 404 `code galat ya purana hai`.
+- **Access logging:** the pages log `view`/`verify` on render; the API logs `csc_lookup` and `print`. A logging failure never breaks the page.
+- **Contractor picker on /call:** site → latest-contractor pairs come from `repo.sitesInDistrict()` for each site district (`listSites()` has names but no ids). ✓ marks a trusted contractor phone. The call uses the week selected above.
+- **Hang-up** now POSTs `/api/call/:id/hangup`; a 404 or network error is ignored and the call stays ended locally.
