@@ -129,13 +129,51 @@ export interface ExtractApi {
   extract(questionKey: string, text: string): Promise<Extraction>;
 }
 
+// ───────────────────────── MODULE EXPORTS (binding names) ─────────────────────────
+// Import these exact names; implement these exact names.
+//
+//  A  src/db/index.ts           export function getDb(): import('better-sqlite3').Database
+//  A  src/db/repo.ts            export const repo = { … } satisfies Repo
+//  A  src/domain/week.ts        export const week = { … } satisfies WeekApi   (+ the same functions as named exports)
+//  A  src/lib/clock.ts          export function now(): Date;  export const clock = { now } satisfies ClockApi
+//  A  src/domain/trust.ts       export const trust = { recompute } satisfies TrustApi
+//  A  src/domain/fraud.ts       export const fraud = { evaluate } satisfies FraudApi
+//  A  src/domain/effects.ts     export function applyEffects(…);  export const effects = { applyEffects } satisfies EffectsApi
+//  A  src/lib/config.ts         export const config = { … } satisfies ConfigApi
+//  A  src/lib/phone.ts          export function normalizePhone(raw: string): string | null   // → '+91XXXXXXXXXX'
+//                               export function maskPhone(e164: string): string             // → '+91 98xxxxx321'
+//  A  src/lib/ids.ts            export function newId(): string;  export function newCode(): string  // 6 chars, no 0/O/1/I
+//  A  src/lib/hash.ts           export function sha256Hex(s: string): string
+//  A  src/lib/logger.ts         export const log: { info(ev: string, data?: object): void; warn(…): void; error(…): void }
+//  B  src/voice/dialog.ts       export const dialog = { start, step } satisfies DialogApi
+//  B  src/voice/engine.ts       export const engine = { startCall, handleTurn } satisfies EngineApi
+//  B  src/voice/stt/index.ts    export const stt = { transcribe } satisfies SttApi
+//  B  src/voice/extract/index.ts export const extractor = { extract } satisfies ExtractApi
+//  B  src/voice/prompts.hi.ts   export const PROMPTS; export function prompt(key: string, vars?: Record<string, string | number>): PromptOut
+//  B  src/audio/wav.ts          (browser-safe: no Buffer, no node: imports)
+//                               export function encodeWav(samples: Float32Array | Int16Array, sampleRate: number): Uint8Array  // mono 16-bit PCM
+//                               export function decodeWav(bytes: Uint8Array): { sampleRate: number; channels: number; samples: Float32Array } // mono mixdown
+//  B  src/audio/resample.ts     (browser-safe) export function resample(samples: Float32Array, fromRate: number, toRate: number): Float32Array
+//  B  src/audio/mulaw.ts        export function mulawDecode(bytes: Uint8Array): Int16Array
+
 // ───────────────────────── HTTP API (Next.js route handlers) ─────────────────────────
+// All routes: `export const runtime = 'nodejs'; export const dynamic = 'force-dynamic';`, zod-validated bodies,
+// JSON errors as ApiError. Never 500 because a key is missing.
+//
 // POST /api/call/start   body StartCallInput                → TurnResponse        (agent B)
 // POST /api/turn         body { callId } & TurnRequest      → TurnResponse        (agent B)
 //                        404 unknown callId · 409 call already ended · 400 bad body
 // POST /api/stt          body { audio: base64 WAV 16 kHz mono 16-bit, hints?: string[] }
 //                        → SttResult  (no keys → { text: '', provider: 'none' } in < 50 ms) (agent B)
 // GET  /api/health       → HealthResponse                                         (agent A)
+// GET  /api/workers      ?filter=all|eligible|near90|flagged → WorkerSummary[]     (agent A)
+// POST /api/workers/:id/declaration  body { state?: string } → { code: string }   (agent A)
+// DELETE /api/workers/:id            → { ok: true }  (E31: delete personal data, keep anonymised counts) (agent A)
+// POST /api/demo/clock       { action: 'advance_week' | 'reset' } → { now: ISODateTime; offsetMs: number }   (agent A)
+// POST /api/demo/coworkers   { workerId } → { created: number }   (co-worker entries for this worker's current site-week)
+// POST /api/demo/contractor-yes { workerId } → { upgraded: number }
+// POST /api/demo/fraud       { scenario: 'phone_cap' | 'voice_reuse' } → { flags: Flag[]; message: string }
+//                        all /api/demo/* return 404 unless DEMO_MODE=1
 // POST /api/twilio/*     TwiML webhooks; 503 JSON "Twilio key not set" when unconfigured (agent D)
 
 export interface HealthResponse {

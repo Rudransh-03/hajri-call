@@ -2,3 +2,4 @@
 export * from './domain';
 export * from './dialog';
 export * from './services';
+export * from './testids';
