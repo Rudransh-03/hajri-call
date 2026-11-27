@@ -110,3 +110,4 @@ A real launch needs an Indian provider (Exotel or Plivo) with KYC and a local nu
 - which hi-IN `<Say>` voices the account offers;
 - Wispr accuracy on 8 kHz audio upsampled to 16 kHz;
 - the sidecar's embeddings and threshold calibration.
+- **Resolved (orchestrator, 27 Nov):** `src/instrumentation.ts` now starts the ticker at boot when Twilio is configured.
