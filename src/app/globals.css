@@ -1,3 +1,82 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Self-hosted Noto Sans Devanagari (SIL OFL 1.1, public/fonts/OFL.txt). Limited to the Devanagari
+   range so Latin text keeps the system face; no network font fetch at build or run time (E41). */
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  src: local('Noto Sans Devanagari'), url('/fonts/NotoSansDevanagari-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-stretch: 62.5% 100%;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-stone-50 text-stone-900 antialiased;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    @apply outline outline-[3px] outline-offset-2 outline-brand-600;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-stone-200 bg-white shadow-sm;
+  }
+  .btn {
+    @apply inline-flex min-h-[48px] select-none items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-base font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  /* Compose: className="btn btn-primary". */
+  .btn-primary {
+    @apply bg-brand-700 text-white hover:bg-brand-800 active:bg-brand-800;
+  }
+  .btn-secondary {
+    @apply border-2 border-stone-800 bg-white text-stone-900 hover:bg-stone-100;
+  }
+  .btn-danger {
+    @apply bg-red-700 text-white hover:bg-red-800;
+  }
+  .field {
+    @apply min-h-[48px] w-full rounded-xl border-2 border-stone-300 bg-white px-3 text-base text-stone-900 placeholder:text-stone-400
+      focus:border-brand-600 focus:outline-none;
+  }
+  .label {
+    @apply mb-1 block text-sm font-semibold text-stone-700;
+  }
+  .en {
+    @apply font-normal text-stone-500;
+  }
+  .table-wrap {
+    @apply -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0;
+  }
+}
+
+/* Push-to-talk button: no long-press menu or text selection on touch screens. */
+.ptt {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
