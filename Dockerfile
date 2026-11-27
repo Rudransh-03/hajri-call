@@ -7,12 +7,10 @@ FROM node:22-slim AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false
 COPY package.json package-lock.json ./
-# --legacy-peer-deps: npm 10.9 (Node 22) rejects the lockfile written by npm on Node 20 over an
-# optional peer (fdir → picomatch). Installed versions are still exactly the lockfile's.
-RUN npm ci --legacy-peer-deps || ( \
+RUN npm ci || ( \
       echo "npm ci failed; installing a C++ toolchain to build native modules from source" && \
       apt-get update && apt-get install -y --no-install-recommends python3 make g++ && \
-      rm -rf /var/lib/apt/lists/* && npm ci --legacy-peer-deps )
+      rm -rf /var/lib/apt/lists/* && npm ci )
 
 # ── build: next build → .next/standalone
 FROM node:22-slim AS build
