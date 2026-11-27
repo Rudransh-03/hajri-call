@@ -1,0 +1,18 @@
+node_modules
+.next*
+data
+.git
+.gitignore
+test-results
+playwright-report
+voicematch
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+npm-debug.log*
+.DS_Store
+.claude
+# Not needed in the image; keeps an in-progress test/script from failing `next build`'s type check.
+tests
+scripts
