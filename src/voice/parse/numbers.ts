@@ -22,8 +22,8 @@ const HINDI_LATIN: string[][] = [
   /* 9 */ ['nau', 'nao', 'nav', 'nou'],
   /* 10 */ ['das', 'dus', 'dass'],
   /* 11 */ ['gyarah', 'gyaarah', 'gyara', 'gyaara', 'igyarah', 'gyarha'],
-  /* 12 */ ['barah', 'baarah', 'barha'],
-  /* 13 */ ['terah', 'tehra', 'terha'],
+  /* 12 */ ['barah', 'baarah'],
+  /* 13 */ ['terah', 'tehra'],
   /* 14 */ ['chaudah', 'chauda', 'chodah', 'choda', 'chaudha', 'chaudaah'],
   /* 15 */ ['pandrah', 'pandra', 'pundrah', 'pandhra', 'pandara', 'pandrha'],
   /* 16 */ ['solah', 'sola', 'solha'],
@@ -218,8 +218,8 @@ const ZERO_PHRASES: RegExp[] = [
 ];
 
 const VAGUE_PHRASES: RegExp[] = [
-  /\b(pura|poora|pure|poore|pura sa|sara|saara|sare|saare) (hafta|hafte|hapta|hafte bhar|week)\b/,
-  /\b(hafte|hafta|haftey|hapte) (bhar|bhr)\b/,
+  /\b(pura|poora|pure|poore|pura sa|sara|saara|sare|saare) (hafta|hafte|hapta|haphta|haphte|hafte bhar|week)\b/,
+  /\b(hafte|hafta|haftey|hapte|haphte|haphta) (bhar|bhr)\b/,
   /\b(roz|roj|rozana|rojana|rozaana|harroz|harroj)\b/,
   /\bhar (din|roz|roj)\b/,
   /\b(sab|saare|sare) din\b/,

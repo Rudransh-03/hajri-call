@@ -132,7 +132,9 @@ export function devaToLatin(input: string): string {
 
 /** Normalised text with every Devanagari word transliterated to Latin. */
 export function latinText(s: string): string {
-  return normalizeText(devaToLatin(normalizeDeva(String(s ?? ''))));
+  // Keep the nukta here: devaToLatin turns फ़ → f, ज़ → z (normalizeDeva would drop it).
+  const pre = String(s ?? '').normalize('NFD').replace(/\u0901/g, '\u0902').normalize('NFC');
+  return normalizeText(devaToLatin(pre));
 }
 
 /** Latin tokens (Devanagari transliterated). */
