@@ -17,6 +17,7 @@ import { evaluate, PHONE_CAP } from './fraud';
 import { asWorkType, resolveContractor, resolveSite, workerPlace } from './resolve';
 import { recompute, recomputeContractorTrust } from './trust';
 import { isLoggableWeek, shortLabel } from './week';
+import { codeSmsBody, sendSms, smsConfigured } from '@/telephony/sms';
 
 type SaveEntry = Extract<Effect, { type: 'saveEntry' }>;
 type CreateWorker = Extract<Effect, { type: 'createWorker' }>;
@@ -377,6 +378,19 @@ export function contractorAnswer(e: ContractorAnswer): EffectResult {
   return { type: 'contractorAnswer', ok: true, message, data: { confirmed: confirmed.length, disputed: disputed.length, flagged, unreliable } };
 }
 
+// ───────────────────────── SMS (§4.8 step 4) ─────────────────────────
+
+/** Fire-and-forget SMS of the code to the worker's active phone; the status is decided synchronously. */
+function smsCode(workerId: string, code: string): 'queued' | 'not_configured' | 'no_phone' {
+  if (!smsConfigured()) return 'not_configured';
+  const row = getDb()
+    .prepare('SELECT p.number, w.name_latin FROM phones p JOIN workers w ON w.id = p.worker_id WHERE p.worker_id = ? AND p.active = 1 ORDER BY p.linked_at DESC LIMIT 1')
+    .get(workerId) as { number: string; name_latin: string | null } | undefined;
+  if (!row?.number) return 'no_phone';
+  void sendSms(row.number, codeSmsBody(code, row.name_latin)).catch(() => {});
+  return 'queued';
+}
+
 // ───────────────────────── dispatcher ─────────────────────────
 
 function applyOne(effect: Effect): EffectResult {
@@ -419,7 +433,13 @@ function applyOne(effect: Effect): EffectResult {
     case 'generateDeclaration': {
       try {
         const code = generate(effect.workerId, effect.state);
-        return { type: 'generateDeclaration', ok: true, message: `Declaration ready: code ${code}`, data: { code } };
+        const sms = smsCode(effect.workerId, code);
+        return {
+          type: 'generateDeclaration',
+          ok: true,
+          message: `Declaration ready: code ${code}${sms === 'queued' ? ' · SMS sent' : ''}`,
+          data: { code, sms },
+        };
       } catch (err) {
         if (err instanceof DeclarationError) return { type: 'generateDeclaration', ok: false, message: err.message, data: { reason: err.reason } };
         throw err;

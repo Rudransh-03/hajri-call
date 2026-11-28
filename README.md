@@ -314,7 +314,7 @@ Stated honestly (spec §21, plus what is not finished):
 1. **Three or more real people lying together for months can't be fully detected remotely.** Trust levels and the QR record make inspectors' checks targeted.
 2. **State rules differ.** Bihar (self-declaration) first; Odisha also counts days in other states; Delhi, Punjab, UP and Haryana get the contractor-certificate layout as a conservative default. UP requires migrants to register offline.
 3. **Funding is a plan** (CSR, foundations), not a signed deal.
-4. **Simulated in the prototype:** the missed-call number in the browser (a button; the Twilio missed-call webhook is built), SMS delivery of the code (an on-screen mock; real SMS needs DLT registration), and **time travel** on `/demo`.
+4. **Simulated in the prototype:** the missed-call number in the browser (a button; the Twilio missed-call webhook is built), SMS delivery of the code without keys (an on-screen mock; with Twilio keys a real SMS is sent, and a real launch in India needs a DLT-registered sender ID), and **time travel** on `/demo`.
 5. **Twilio trial limits:** calls only to verified numbers, a trial announcement first, and a +1 (US) caller ID. A real launch needs an Indian provider with KYC.
 6. **Voice matching over phone audio is imperfect** and only flags, never blocks. The sidecar image has not been built or calibrated yet; the threshold is the spec's 0.75 starting point.
 7. **Wispr API quality for rural Hindi accents must be validated with real samples.** As of 27 Nov the Wispr path is tested only against a mocked API. If it underperforms, the chain falls back to Sarvam automatically.
@@ -433,6 +433,7 @@ How it works (spec §12.3, code in `src/telephony/` and `src/app/api/twilio/`):
 - **Missed call:** the worker rings the Twilio number. We reject it with a busy tone, so it costs him nothing, and call back in about 30 s (debounced to one callback per 10 minutes, E43).
 - **Each answer is recorded, then transcribed:** `<Say language="hi-IN">` speaks the prompt (default voice `Polly.Aditi`; set `TWILIO_VOICE`) and `<Record>` captures the answer. The webhook downloads the 8 kHz recording, resamples it to 16 kHz and runs the Wispr → Sarvam chain with the worker's site/contractor hints.
 - **Without a Wispr or Sarvam key**, the phone uses Twilio's own `<Gather input="speech" language="hi-IN">`. After two failed tries it switches to the **keypad**: digits 0–7 for days, 1 = haan, 2 = na.
+- **Code by SMS:** With Twilio keys the code is also sent by SMS (trial accounts: verified numbers only). A real launch in India needs a DLT-registered sender ID; without keys the code is read twice on the call and shown as an on-screen SMS. (`src/telephony/sms.ts`, Twilio Messages REST API.)
 - **Scheduler (§4.3):** the weekly call at the worker's chosen slot; a retry the next day; 3 empty weeks → monthly; 3 missed monthly calls → stop (the record is kept); any missed call → weekly again. Contractor batch calls go out once a week. Automatic calls only go to workers who have used the phone path themselves.
 - **Security:** Twilio signatures are verified on every webhook. Recordings are fetched only from `*.twilio.com`. Every Twilio route returns HTTP 503 `"Twilio key not set — use the browser simulator at /call"` when unconfigured.
 
