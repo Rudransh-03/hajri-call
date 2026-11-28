@@ -947,8 +947,10 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
       const workerId = s.workerId ?? ctx.worker?.id;
       const slot = parseSlot(said, { day: -1, time: istHHMM(ctx.now) });
       const day = slot.day >= 0 ? slot.day : null;
-      const dueAt = slot.defaulted ? addHours(ctx.now, 24) : nextSlotIso(ctx.now, day, slot.time);
-      const t = spokenTime(slot.time);
+      // Nothing usable ("pata nahi"): same time tomorrow, rounded up to the next full hour.
+      const time = slot.defaulted ? `${String((Number(istHHMM(ctx.now).slice(0, 2)) + 1) % 24).padStart(2, '0')}:00` : slot.time;
+      const dueAt = nextSlotIso(ctx.now, day, time);
+      const t = spokenTime(time);
       const when = day === null ? { text: `kal ${t.text}`, deva: `कल ${t.deva}`, en: `tomorrow at ${t.en}` } : { text: `${DAY_NAMES.latin[day]} ${t.text}`, deva: `${DAY_NAMES.deva[day]} ${t.deva}`, en: `on ${DAY_NAMES.en[day]} at ${t.en}` };
       s.draft = { someoneElse: true } satisfies Draft;
       end(s, 'someone_else');

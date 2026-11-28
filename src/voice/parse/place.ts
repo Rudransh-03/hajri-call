@@ -2,7 +2,7 @@
  * Onboarding answers about place and call slot (spec §4.1 steps 4 and 7):
  * village/district, state → 2-letter code, preferred weekly day + time (default Sunday 19:00).
  */
-import { latinText } from './normalize';
+import { latinText, phonetic } from './normalize';
 import { cleanSpoken, displayName } from './names';
 import { parseNumberWord } from './numbers';
 
@@ -49,6 +49,31 @@ export function parseState(text: string): string | null {
   return null;
 }
 
+/** District names (latin skeletons) used to split "village district" when no comma or "zila" was spoken. Bihar first. */
+const KNOWN_DISTRICTS = new Set([
+  'patna', 'gaya', 'nalanda', 'bhojpur', 'ara', 'arrah', 'buxar', 'vaishali', 'hajipur', 'saran', 'chhapra', 'siwan', 'gopalganj',
+  'muzaffarpur', 'darbhanga', 'madhubani', 'samastipur', 'begusarai', 'bhagalpur', 'munger', 'purnia', 'purnea', 'katihar', 'araria',
+  'kishanganj', 'saharsa', 'supaul', 'madhepura', 'khagaria', 'lakhisarai', 'sheikhpura', 'jamui', 'banka', 'nawada', 'aurangabad',
+  'rohtas', 'sasaram', 'kaimur', 'bhabua', 'jehanabad', 'arwal', 'sitamarhi', 'sheohar', 'motihari', 'bettiah', 'champaran',
+  'lucknow', 'kanpur', 'varanasi', 'banaras', 'allahabad', 'prayagraj', 'gorakhpur', 'delhi', 'noida', 'gurgaon', 'gurugram',
+  'ranchi', 'dhanbad', 'jamshedpur', 'kolkata', 'bhubaneswar', 'cuttack', 'ludhiana', 'jaipur', 'mumbai', 'pune', 'surat',
+]);
+
+/** Phonetic skeleton without the inherent 'a' after the first letter ("पटना" → "patana" and "patna" agree). */
+function districtKey(word: string): string {
+  const p = phonetic(latinText(word)).replace(/\s+/g, '');
+  return p.charAt(0) + p.slice(1).replace(/a/g, '');
+}
+let skeletons: Map<string, string> | null = null;
+function districtSkeletons(): Map<string, string> {
+  if (!skeletons) skeletons = new Map([...KNOWN_DISTRICTS].map((d) => [districtKey(d), d.charAt(0).toUpperCase() + d.slice(1)]));
+  return skeletons;
+}
+/** Canonical Latin district name ("पटना" → "Patna"), so site lookups by district work for Devanagari answers. */
+function canonicalDistrict(word: string): string | null {
+  return districtSkeletons().get(districtKey(word)) ?? null;
+}
+
 /** "gaon Bihta, zila Patna" → { village: 'Bihta', district: 'Patna' }. */
 export function parseVillage(text: string): { village: string | null; district: string | null } {
   const raw = String(text ?? '').trim();
@@ -58,8 +83,18 @@ export function parseVillage(text: string): { village: string | null; district: 
     .map((p) => cleanSpoken(p, ['zila', 'jila', 'gaon', 'district'], ['zila', 'jila', 'mein', 'me', 'hai', 'gaon']))
     .filter(Boolean);
   if (parts.length === 0) return { village: null, district: null };
-  if (parts.length === 1) return { village: displayName(parts[0]), district: null };
-  return { village: displayName(parts[0]), district: displayName(parts[parts.length - 1]) };
+  if (parts.length === 1) {
+    // Speech recognisers drop commas: "दानापुर पटना" / "Maner Patna". Split off a known district at the end.
+    const words = parts[0].split(/\s+/);
+    if (words.length >= 2) {
+      // Compare phonetic skeletons, so "पटना" (→ "patana") still matches "patna".
+      const known = canonicalDistrict(words[words.length - 1]);
+      if (known) return { village: displayName(words.slice(0, -1).join(' ')), district: known };
+    }
+    return { village: displayName(parts[0]), district: null };
+  }
+  const last = parts[parts.length - 1];
+  return { village: displayName(parts[0]), district: canonicalDistrict(last) ?? displayName(last) };
 }
 
 const DAYS: [number, RegExp][] = [
@@ -114,6 +149,13 @@ export function parseSlot(text: string, fallback: { day: number; time: string } 
       else if (hour <= 9) hour += 12; // workers are on site in the day: "7 baje" means 7 PM
     }
     if (hour > 23) hour = 19;
+  }
+  if (hour === null) {
+    // A part of the day with no number ("kal shaam", "subah") still names a time: use a typical hour.
+    if (/\b(subah|subha|savere|morning)\b/.test(t)) hour = 8;
+    else if (/\b(dopahar|dopehar|dupahar|afternoon)\b/.test(t)) hour = 13;
+    else if (/\b(shaam|sham|evening)\b/.test(t)) hour = 19;
+    else if (/\b(raat|rat|night)\b/.test(t)) hour = 20;
   }
   const defaulted = day === null && hour === null;
   return {

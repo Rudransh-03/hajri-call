@@ -79,6 +79,14 @@ type MicMode = 'server' | 'browser' | 'none';
 type MicState = 'off' | 'starting' | 'listening' | 'transcribing';
 
 const NO_SPEECH_MSG = 'Bolne ki suvidha nahi — likhiye / No speech service, please type';
+const BLOCKED_BROWSER_MSG =
+  'Is browser mein bolne ki suvidha band hai — Google Chrome mein kholiye / This browser (e.g. Brave) blocks speech recognition: open this page in Google Chrome. You can still type or tap the buttons.';
+
+/** Browsers that ship webkitSpeechRecognition but block Google's speech backend (it fails with 'network'). */
+function isBlockedSpeechBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return !!(navigator as Navigator & { brave?: unknown }).brave;
+}
 const TAP_LATCH_MS = 350; // a quick tap keeps listening until 1.2 s of silence; a hold stops on release
 
 class ApiFailure extends Error {
@@ -228,8 +236,11 @@ export function CallSimulator({
 
   // Detect speech capabilities after mount (never during SSR → no hydration mismatch).
   useEffect(() => {
-    const sr = !!speechRecognitionCtor();
+    // Brave (and some other Chromium builds) expose webkitSpeechRecognition but block Google's
+    // speech service, so it always fails with 'network': treat it as unavailable there.
+    const sr = !!speechRecognitionCtor() && !isBlockedSpeechBrowser();
     setMicMode(serverStt && PcmRecorder.supported() ? 'server' : sr ? 'browser' : 'none');
+    if (!(serverStt && PcmRecorder.supported()) && !sr && isBlockedSpeechBrowser()) setBanner(BLOCKED_BROWSER_MSG);
     try {
       const m = window.localStorage.getItem('hajri.muted') === '1';
       setMuted(m);
@@ -504,7 +515,7 @@ export function CallSimulator({
       const r = await postJson<SttResult>('/api/stt', { audio: bytesToBase64(wav), hints: hintsRef.current });
       setMicState('off');
       if (r.provider === 'none') {
-        const sr = !!speechRecognitionCtor();
+        const sr = !!speechRecognitionCtor() && !isBlockedSpeechBrowser();
         setMicMode(sr ? 'browser' : 'none');
         if (sr) addNote('warn', 'Wispr/Sarvam उपलब्ध नहीं — अब ब्राउज़र से सुनेंगे, माइक फिर दबाइए / Server speech unavailable: switched to browser speech, press the mic again');
         else showTypedFallback('server speech unavailable');
@@ -539,7 +550,11 @@ export function CallSimulator({
         if (error === 'not-allowed' || error === 'service-not-allowed') {
           setMicMode('none');
           showTypedFallback('mic permission denied');
-        } else if (error === 'network' || error === 'audio-capture' || error === 'language-not-supported') {
+        } else if (error === 'network') {
+          setMicMode('none');
+          setBanner(BLOCKED_BROWSER_MSG);
+          typedRef.current?.focus();
+        } else if (error === 'audio-capture' || error === 'language-not-supported') {
           setMicMode('none');
           showTypedFallback(error);
         } else if (error !== 'aborted') {
@@ -1261,7 +1276,7 @@ function SidePanel(props: {
           <dt className="font-semibold">Speech-to-text</dt>
           <dd>
             {props.micMode === 'server'
-              ? `${props.micLabel} API (server) → browser → typed`
+              ? `${props.micLabel} on the server → browser → typed`
               : props.micMode === 'browser'
                 ? 'Browser speech recognition (hi-IN) → typed'
                 : 'Typed input / buttons (no speech service here)'}
