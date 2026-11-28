@@ -482,18 +482,12 @@ function afterProgress(s: SessionState, ctx: DialogContext, say: PromptOut[], ef
   const age = ctx.worker?.age;
   const decl = ctx.latestDeclaration;
   if (s.flow === 'weekly' && total >= TARGET_DAYS && decl && (s.workerId || ctx.worker?.id)) {
-    // Already past 90 with a code (E34): no second "Badhai ho", no summary, no new code on every call.
-    // A valid code is simply read again; an expired one is re-issued (the engine fills code_pending).
-    say.push(P('already_eligible'));
-    end(s, 'completed');
-    if (!decl.expired) return result(s, ctx, [...say, P('code_read', { code: decl.code }), goodbye(ctx)], effects);
-    const workerId = (s.workerId ?? ctx.worker?.id)!;
-    return result(
-      s,
-      ctx,
-      [...say, P('code_pending'), goodbye(ctx)],
-      [...effects, { type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }],
-    );
+    // Already past 90 with a code (E34): no second "Badhai ho", no summary, and the code is not read
+    // on every call. He is asked once; "haan" issues a fresh code from the latest entries.
+    const rest = say.filter((p) => p.key !== 'progress'); // the line below already says the total
+    rest.push(P(decl.expired ? 'already_eligible.expired' : 'already_eligible', { total }));
+    go(s, 'code_offer');
+    return result(s, ctx, rest, effects);
   }
   if (total >= TARGET_DAYS && age != null && age >= 18 && age <= 60 && (s.workerId || ctx.worker?.id)) {
     say.push(P('eligible'), summaryPrompt(s, ctx, total));
@@ -759,7 +753,7 @@ function handleIntent(s: SessionState, ctx: DialogContext, intent: Intent | null
   const d = D(s);
   const field = fieldForStep(s.step);
   if (intent === 'code_request') {
-    if (!workerFlow(s)) return null;
+    if (!workerFlow(s) || s.step === 'code_offer') return null; // at the offer "mera code" means haan
     return codeRequest(s, ctx);
   }
   if (intent === 'stop_calls' || intent === 'delete_data') {
@@ -1132,6 +1126,24 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
       // "Na" at the summary: find out what is wrong and fix it on this call (never just hang up).
       go(s, 'eligible_which');
       return result(s, ctx, []);
+    }
+
+    case 'code_offer': {
+      const t = ` ${latinText(said)} `;
+      const wants =
+        yn === true ||
+        (yn === null && (/\b(code|kod|cod|chahiye|chaiye|chahie|de\s*do|dijiye|bata\s*do|bhej\s*do|naya)\b/.test(t) || /कोड|चाहिए|दे दो|दीजिए|बता दो|भेज दो|नया/.test(said)));
+      if (!wants && yn === null) return reask(s, ctx, 'yesno');
+      end(s, 'completed');
+      const workerId = (s.workerId ?? ctx.worker?.id)!;
+      if (!wants) return result(s, ctx, [goodbye(ctx)]);
+      // The engine replaces code_pending with the fresh code (read twice) or declaration_failed.
+      return result(
+        s,
+        ctx,
+        [P('code_pending'), goodbye(ctx)],
+        [{ type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }],
+      );
     }
 
     case 'eligible_which': {

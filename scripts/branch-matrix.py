@@ -300,11 +300,16 @@ S('E04', 'fix this week down to 3 days → below 90 → no summary, goodbye', la
   HAPPY + [('haan', ['ask:eligible_confirm']), ('nahi', ['ask:eligible_which']), ('haan', ['ask:which_wrong']), ('din', ['ask:week_days']),
            ('3', ['ask:readback']), ('haan', ['eff:saveEntry', 'nosay:eligible', 'done:completed'])])
 
-S('E07', 'already past 90 with a code (Irfan) → no "Badhai ho", no summary, the SAME code read again', lambda i: weekly(i, 'Mohammad Irfan'),
-  [('6 din', ['ask:week_site']), ('Kankarbagh market', ['ask:confirm_site']), ('haan', ['live']), ('nahi', ['ask:week_is_construction']),
-   ('haan', ['ask:week_work_type']), ('plaster', ['ask:readback']),
-   ('haan', ['eff:saveEntry', 'say:already_eligible', 'say:code_read', 'nosay:eligible', 'noeff:generateDeclaration', 'done:completed'])],
+IRFAN = [('6 din', ['ask:week_site']), ('Kankarbagh market', ['ask:confirm_site']), ('haan', ['live']), ('nahi', ['ask:week_is_construction']),
+         ('haan', ['ask:week_work_type']), ('plaster', ['ask:readback']),
+         ('haan', ['eff:saveEntry', 'say:already_eligible', 'ask:code_offer', 'nosay:code_read', 'nosay:eligible', 'noeff:generateDeclaration'])]
+S('E07', 'already past 90 with a code (Irfan) → no "Badhai ho", no summary, code NOT read; "nahi" to the offer → goodbye, no new code', lambda i: weekly(i, 'Mohammad Irfan'),
+  IRFAN + [('nahi chahiye', ['say:goodbye', 'nosay:code_read', 'noeff:generateDeclaration', 'done:completed'])],
   [('same code as before', lambda cid, ids: same_code(cid, ids['W']['Mohammad Irfan']))])
+S('E09', 'already past 90: "haan, naya code chahiye" at the offer → fresh code from the latest entries, read twice', lambda i: weekly(i, 'Mohammad Irfan'),
+  IRFAN + [('haan naya code chahiye', ['say:code_read', 'eff:generateDeclaration', 'done:completed'])])
+S('E10', 'already past 90: rubbish at the offer → re-asked, then "code bata do" → code', lambda i: weekly(i, 'Mohammad Irfan'),
+  IRFAN + [('asdf', ['ask:code_offer']), ('code bata do', ['say:code_read', 'eff:generateDeclaration', 'done:completed'])])
 S('E08', 'Ramesh gets his code, then a second call the same week → same code, no new declaration', lambda i: weekly(i, 'Ramesh Kumar'),
   HAPPY + [('haan', ['ask:eligible_confirm']), ('haan', ['say:code_read', 'eff:generateDeclaration'])],
   [('second call: same code', lambda cid, ids: second_call_same_code(ids['W']['Ramesh Kumar']))])
@@ -507,9 +512,12 @@ def second_call_same_code(worker_id):
     for a in ['6 din', 'Bailey Road wali site', 'haan', 'nahi', 'haan', 'chunai', 'haan']:
         st, r = http('POST', '/api/turn', {'callId': cid, 'text': a, 'stt': 'typed'})
     keys = [p['key'] for p in r.get('prompts', [])]
+    offered = 'already_eligible' in keys and keys[-1:] == ['code_offer'] and 'code_read' not in keys and 'eligible' not in keys
+    st, r = http('POST', '/api/turn', {'callId': cid, 'text': 'haan', 'stt': 'typed'})  # unchanged entries → the same code
+    keys += [p['key'] for p in r.get('prompts', [])]
     after = db(f"SELECT code FROM declarations WHERE worker_id = '{worker_id}'")
     code_line = next((p['text'] for p in r.get('prompts', []) if p['key'] == 'code_read'), '')
-    ok = len(first) == 1 and after == first and 'eligible' not in keys and 'already_eligible' in keys and ', '.join(first[0]['code']) in code_line
+    ok = offered and len(first) == 1 and after == first and ', '.join(first[0]['code']) in code_line
     return ok, f'second call {keys}; declarations before={first} after={after}'
 
 

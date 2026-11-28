@@ -58,24 +58,54 @@ describe('A5: unclear answers never loop forever', () => {
   });
 });
 
-describe('A3: a call after 90 with a code does not re-congratulate or make a new code', () => {
-  it('valid code → short line + the same code read again, no summary, no generateDeclaration', () => {
-    const rs = run(HAPPY, ctx({ countedDaysExcludingWeek: 96, latestDeclaration: { code: 'E77ZZL', expired: false } }));
-    const r = rs.at(-1)!;
-    expect(keys(r)).toEqual(['saved', 'progress', 'already_eligible', 'code_read', 'goodbye']);
-    expect(r.prompts[3].text).toContain('E, 7, 7, Z, Z, L');
+describe('A3: a call after 90 with a code: no re-congratulation, code only on request', () => {
+  const C = (expired: boolean) => ctx({ countedDaysExcludingWeek: 96, latestDeclaration: { code: 'E77ZZL', expired } });
+  it('valid code → "90 din pehle se poore (N din)" + yes/no offer; the code is NOT read out', () => {
+    const r = run(HAPPY, C(false)).at(-1)!;
+    expect(keys(r)).toEqual(['saved', 'already_eligible', 'code_offer']);
+    expect(r.prompts[1].text).toContain('102 din darj hain');
+    expect(keys(r)).not.toContain('code_read');
     expect(keys(r)).not.toContain('eligible');
     expect(r.effects.map((e) => e.type)).toEqual(['saveEntry']);
-    expect(r.sessionState.done).toBe(true);
+    expect(r.sessionState.done).toBe(false);
+    expect(r.expects).toBe('yesno');
   });
-  it('expired code → re-issued (engine fills code_pending)', () => {
-    const r = run(HAPPY, ctx({ countedDaysExcludingWeek: 96, latestDeclaration: { code: 'E77ZZL', expired: true } })).at(-1)!;
-    expect(keys(r)).toContain('code_pending');
-    expect(r.effects.map((e) => e.type)).toEqual(['saveEntry', 'generateDeclaration']);
+  for (const yes of ['haan', 'haan ji', 'code', 'mera code', 'code bata do', 'chahiye', 'de do', 'naya code chahiye', 'कोड चाहिए', 'हाँ', 'हाँ दे दो']) {
+    it(`"${yes}" at the offer → fresh code (generateDeclaration) + goodbye`, () => {
+      const r = run([...HAPPY, yes], C(false)).at(-1)!;
+      expect(keys(r)).toEqual(['code_pending', 'goodbye']);
+      expect(r.effects.map((e) => e.type)).toEqual(['generateDeclaration']);
+      expect(r.sessionState.done).toBe(true);
+    });
+  }
+  for (const no of ['nahi', 'na', 'nahi chahiye', 'abhi nahi', 'code nahi chahiye', 'नहीं', 'नहीं चाहिए']) {
+    it(`"${no}" at the offer → goodbye, no code`, () => {
+      const r = run([...HAPPY, no], C(false)).at(-1)!;
+      expect(keys(r)).toEqual(['goodbye']);
+      expect(r.effects).toEqual([]);
+      expect(r.sessionState.done).toBe(true);
+    });
+  }
+  it('rubbish at the offer → re-asked, then ends politely (never loops)', () => {
+    const rs = run([...HAPPY, 'asdf', 'blah', 'hmm hmm', 'qwerty', 'xyz'], C(false));
+    expect(keys(rs[HAPPY.length + 2])).toContain('code_offer');
+    expect(rs.at(-1)!.sessionState.done).toBe(true);
   });
-  it('first crossing (no code yet) still gets "Badhai ho" + summary', () => {
-    const r = run(HAPPY).at(-1)!;
-    expect(keys(r)).toContain('eligible');
-    expect(keys(r).at(-1)).toBe('eligible_confirm');
+  it('a question at the offer → short answer, offer again', () => {
+    const r = run([...HAPPY, 'kyun?'], C(false)).at(-1)!;
+    expect(keys(r).at(-1)).toBe('code_offer');
+    expect(r.sessionState.done).toBe(false);
+  });
+  it('expired code → says it expired, same offer; haan re-issues', () => {
+    const rs = run([...HAPPY, 'haan'], C(true));
+    expect(keys(rs[HAPPY.length])).toEqual(['saved', 'already_eligible', 'code_offer']);
+    expect(rs[HAPPY.length].prompts[1].text).toContain('band ho gaya');
+    expect(rs.at(-1)!.effects.map((e) => e.type)).toEqual(['generateDeclaration']);
+  });
+  it('below 90 again (old weeks rolled out) → progress with days still needed, no offer', () => {
+    const r = run(HAPPY, ctx({ countedDaysExcludingWeek: 70, latestDeclaration: { code: 'E77ZZL', expired: false } })).at(-1)!;
+    expect(keys(r)).toEqual(['saved', 'progress', 'goodbye']);
+    expect(r.prompts[1].text).toContain('14 din aur chahiye');
   });
 });
+

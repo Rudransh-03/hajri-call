@@ -305,10 +305,17 @@ export const PROMPTS: Record<string, PromptDef> = {
   // ───────── day 2: E34 code re-request ─────────
   no_code: { text: 'Abhi aapka koi code nahi bana hai. 90 din poore hone par code milega.', deva: 'अभी आपका कोई कोड नहीं बना है। नब्बे दिन पूरे होने पर कोड मिलेगा।', en: 'You have no code yet. You get a code when you complete 90 days.' },
   already_eligible: {
-    text: 'Aapke 90 din pehle se poore hain. Aapka code pehle se bana hua hai.',
-    deva: 'आपके नब्बे दिन पहले से पूरे हैं। आपका कोड पहले से बना हुआ है।',
-    en: 'You have already completed 90 days. Your code was already made.',
+    text: 'Aapke 90 din pehle se poore hain ({total} din darj hain).',
+    deva: 'आपके नब्बे दिन पहले से पूरे हैं ({total} दिन दर्ज हैं)।',
+    en: 'You have already completed 90 days ({total} days recorded).',
   },
+  'already_eligible.expired': {
+    text: 'Aapke 90 din pehle se poore hain ({total} din darj hain). Aapka pichhla code ab band ho gaya hai.',
+    deva: 'आपके नब्बे दिन पहले से पूरे हैं ({total} दिन दर्ज हैं)। आपका पिछला कोड अब बंद हो गया है।',
+    en: 'You have already completed 90 days ({total} days recorded). Your previous code has expired.',
+  },
+  /** After-90 weekly call: a fresh code only on request (never read out on every call). */
+  code_offer: { text: 'Kya aapko naya code chahiye? Haan ya na boliye.', deva: 'क्या आपको नया कोड चाहिए? हाँ या ना बोलिए।', en: 'Do you want a new code? Say yes or no.' },
   // ───────── E8/E25: too many unclear answers at one question ─────────
   unclear_end: {
     text: 'Maaf kijiye, abhi awaaz saaf nahi aa rahi. Hum kal phir call karenge. Dhanyavaad.',
