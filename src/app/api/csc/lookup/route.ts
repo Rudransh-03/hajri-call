@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { getDeclaration, logAccess, normalizeCode } from '@/domain/declaration';
+import { logAccess, normalizeCode } from '@/domain/declaration';
 import { log } from '@/lib/logger';
 import { CODE_RE, routeRequestInfo } from '@/components/declaration/request';
+import { lookupCode } from '@/components/declaration/status';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,6 +10,8 @@ export const dynamic = 'force-dynamic';
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_TRIES = 10;
 const BAD = 'code galat ya purana hai';
+const EXPIRED = 'Code ki miyaad khatm (30 din) — naya code agli call par ya call par "code" bolne par milega / Code expired: the worker gets a new one on his next call, or by saying "code" on a call';
+const WITHDRAWN = 'Record karmkar ne wapas le liya hai / Record withdrawn by the worker — this declaration is no longer valid';
 
 /**
  * In-memory rate limit (spec §14: 10 tries per IP per 10 min). Per process, reset on restart —
@@ -29,7 +32,7 @@ function allow(ip: string): { ok: boolean; retryAfterSec: number } {
   return { ok: true, retryAfterSec: 0 };
 }
 
-/** POST /api/csc/lookup { code } → { ok: true, code } · 404 · 429 */
+/** POST /api/csc/lookup { code } → { ok: true, code } · 404 unknown · 410 expired / withdrawn · 429 */
 export async function POST(req: Request) {
   const { ip, ua } = routeRequestInfo(req);
   const gate = allow(ip ?? 'local');
@@ -44,10 +47,12 @@ export async function POST(req: Request) {
   const code = normalizeCode(parsed.data.code);
   if (!CODE_RE.test(code)) return Response.json({ error: BAD, detail: 'bad_format' }, { status: 404 });
   try {
-    const rec = getDeclaration(code);
-    if (!rec || rec.expired) return Response.json({ error: BAD, detail: rec ? 'expired' : 'not_found' }, { status: 404 });
-    logAccess(rec.code, 'csc_lookup', ip, ua);
-    return Response.json({ ok: true, code: rec.code });
+    const found = lookupCode(code);
+    if (found.kind === 'not_found') return Response.json({ error: BAD, detail: 'not_found' }, { status: 404 });
+    if (found.kind === 'withdrawn') return Response.json({ error: WITHDRAWN, detail: 'withdrawn' }, { status: 410 });
+    if (found.kind === 'expired') return Response.json({ error: EXPIRED, detail: 'expired', expiresAt: found.rec.expiresAt }, { status: 410 });
+    logAccess(found.rec.code, 'csc_lookup', ip, ua);
+    return Response.json({ ok: true, code: found.rec.code });
   } catch (e) {
     log.error('csc.lookup_error', { error: String(e) });
     return Response.json({ error: BAD, detail: 'lookup_failed' }, { status: 500 });

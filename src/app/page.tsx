@@ -73,7 +73,7 @@ export default async function Home() {
           <p className="mt-3 text-sm text-stone-600">
             {anySpeechKey
               ? 'Speak through the browser mic, or type: both run the same call.'
-              : 'No speech key set: the call works with browser speech (Chrome) or typed input — same flow, same rules.'}
+              : 'No speech key set: speak in Google Chrome (its built-in Hindi speech recognition), or type / tap the answer buttons in any browser — same flow, same rules. Brave, Firefox and Safari block or lack browser speech recognition.'}
           </p>
         </div>
 

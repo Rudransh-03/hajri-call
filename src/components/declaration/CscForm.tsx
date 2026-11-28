@@ -36,7 +36,8 @@ export function CscForm() {
         router.push(`/declaration/${data.code}`);
         return;
       }
-      setError(res.status === 429 && data?.error ? data.error : 'code galat ya purana hai / Code wrong or expired');
+      // 429 (rate limit) and 410 (expired / withdrawn) carry a specific message; unknown codes stay generic (E35).
+      setError((res.status === 429 || res.status === 410) && data?.error ? data.error : 'code galat ya purana hai / Code wrong or expired');
     } catch {
       setError('Server se sampark nahi hua / Could not reach the server');
     }

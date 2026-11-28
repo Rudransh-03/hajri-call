@@ -3,11 +3,12 @@ import type { Metadata } from 'next';
 import QRCode from 'qrcode';
 import type { Level } from '@/contracts';
 import { TID } from '@/contracts';
-import { getDeclaration, logAccess, type DeclarationSnapshot } from '@/domain/declaration';
+import { logAccess, type DeclarationSnapshot } from '@/domain/declaration';
 import { config } from '@/lib/config';
 import { log } from '@/lib/logger';
 import { LevelBadge } from '@/components/badges';
-import { CodeProblem } from '@/components/declaration/CodeProblem';
+import { CodeProblem, CodeWithdrawn, LiveFlags } from '@/components/declaration/CodeProblem';
+import { flagsRaisedSince, lookupCode } from '@/components/declaration/status';
 import { PrintButton } from '@/components/declaration/PrintButton';
 import { pageRequestInfo } from '@/components/declaration/request';
 import { FLAG_LABEL, LEVEL_LABEL, WORK_TYPE_LABEL, fmtDate, fmtDateTime, stateName } from '@/components/labels';
@@ -20,14 +21,12 @@ const LEVEL_ORDER: Level[] = ['contractor_confirmed', 'coworker_confirmed', 'sel
 export default async function DeclarationPage({ params }: { params: Promise<{ code: string }> }) {
   const { code: raw } = await params;
   const code = decodeURIComponent(raw).trim().toUpperCase();
-  let rec: ReturnType<typeof getDeclaration> = null;
-  try {
-    rec = getDeclaration(code);
-  } catch (e) {
-    log.error('declaration.page_error', { code, error: String(e) });
-  }
-  if (!rec) return <CodeProblem code={code} />;
-  if (rec.expired) return <CodeProblem code={rec.code} expired expiredOn={fmtDateTime(rec.expiresAt)} />;
+  const found = lookupCode(code);
+  if (found.kind === 'withdrawn') return <CodeWithdrawn code={found.code} />;
+  if (found.kind === 'not_found') return <CodeProblem code={found.code} />;
+  const rec = found.rec;
+  if (found.kind === 'expired') return <CodeProblem code={rec.code} expired expiredOn={fmtDateTime(rec.expiresAt)} />;
+  const later = flagsRaisedSince(rec.workerId, rec.createdAt);
 
   const req = await pageRequestInfo();
   try {
@@ -196,6 +195,9 @@ export default async function DeclarationPage({ params }: { params: Promise<{ co
               ))}
             </ul>
           )}
+          <div className="mt-2">
+            <LiveFlags flags={later} withDetail testId="declaration-live-flags" />
+          </div>
         </Section>
 
         {/* declaration / certificate */}

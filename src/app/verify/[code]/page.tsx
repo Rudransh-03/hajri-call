@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import type { Level } from '@/contracts';
 import { TID } from '@/contracts';
 import { repo } from '@/db/repo';
-import { getDeclaration, logAccess } from '@/domain/declaration';
+import { logAccess } from '@/domain/declaration';
 import { log } from '@/lib/logger';
 import { LevelBadge } from '@/components/badges';
-import { CodeProblem } from '@/components/declaration/CodeProblem';
+import { CodeProblem, CodeWithdrawn, LiveFlags } from '@/components/declaration/CodeProblem';
+import { flagsRaisedSince, lookupCode } from '@/components/declaration/status';
 import { pageRequestInfo } from '@/components/declaration/request';
 import { LEVEL_LABEL, fmtDate, fmtDateTime, stateName } from '@/components/labels';
 
@@ -30,13 +31,12 @@ function initialsOf(name: string): string {
 export default async function VerifyPage({ params }: { params: Promise<{ code: string }> }) {
   const { code: raw } = await params;
   const code = decodeURIComponent(raw).trim().toUpperCase();
-  let rec: ReturnType<typeof getDeclaration> = null;
-  try {
-    rec = getDeclaration(code);
-  } catch (e) {
-    log.error('verify.page_error', { code, error: String(e) });
-  }
-  if (!rec) return <CodeProblem code={code} />;
+  const found = lookupCode(code);
+  if (found.kind === 'withdrawn') return <CodeWithdrawn code={found.code} />;
+  if (found.kind === 'not_found') return <CodeProblem code={found.code} />;
+  // Expired codes still show the record (marked expired): the inspector may scan an old print.
+  const rec = found.rec;
+  const later = flagsRaisedSince(rec.workerId, rec.createdAt);
 
   const req = await pageRequestInfo();
   try {
@@ -115,10 +115,19 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
             </li>
           ))}
           <li className="flex items-center justify-between border-t border-stone-200 pt-1.5">
-            <span>खुले संकेत / Open flags</span>
+            <span>खुले संकेत (जारी करते समय) / Open flags at issue</span>
             <b className="tabular-nums">{s.flags.length}</b>
           </li>
+          <li className="flex items-center justify-between">
+            <span>बाद में उठे संकेत / Flags raised since</span>
+            <b data-testid="verify-flags-since" className={`tabular-nums ${later.length ? 'text-amber-800' : ''}`}>
+              {later.length}
+            </b>
+          </li>
         </ul>
+        <div className="mt-3">
+          <LiveFlags flags={later} testId="verify-live-flags" />
+        </div>
       </section>
 
       <section className="card p-5">

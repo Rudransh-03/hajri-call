@@ -63,6 +63,18 @@
   }
 }
 
+/* Phone frame height before hydration (PhoneFrame then fits it to the window exactly). Short laptop
+   screens (≤ 920 px tall) get a shorter frame so the mic and hang-up are visible without scrolling. */
+.phone-screen-fallback {
+  height: min(780px, calc(100dvh - 6rem));
+  min-height: 520px;
+}
+@media (max-height: 920px) {
+  .phone-screen-fallback {
+    height: calc(100dvh - 14rem);
+  }
+}
+
 /* Push-to-talk button: no long-press menu or text selection on touch screens. */
 .ptt {
   touch-action: none;
