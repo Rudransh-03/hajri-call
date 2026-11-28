@@ -27,7 +27,7 @@ const HAPPY = ['chhe din', 'Bailey Road wali site', 'haan', 'nahi', 'haan', 'chu
 
 describe('A5: unclear answers never loop forever', () => {
   it('days: 2 re-asks, 2 button prompts, then a polite end + retry tomorrow', () => {
-    const rs = run(['hmm', 'arre', 'uh', 'kya', 'pata']);
+    const rs = run(['hmm', 'arre', 'uh', 'umm', 'pata']);
     expect(rs.slice(1, 5).every((r) => !r.sessionState.done)).toBe(true);
     expect(keys(rs[3])).toContain('button_fallback');
     expect(keys(rs[4])).toContain('button_fallback');

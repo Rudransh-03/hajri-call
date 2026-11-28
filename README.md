@@ -75,7 +75,7 @@ Everything below works with no keys, in typed mode, in any browser.
 | "Kaunsi site par kaam kiya? Jagah ka naam boliye." (Which site?) | `Bailey Road` |
 | "Bailey Road wali site, Sharma thekedar, wahi pichhle hafte wali?" (The same site as last week?) | `haan` |
 | "Kya kisi aur site par bhi kaam kiya?" (Any other site?) | `nahi` |
-| "Kya yeh building ya sadak banane ka kaam tha?" (Was it building or road work?) | `haan` |
+| "Kya yeh nirmaan ka kaam tha? Jaise building, sadak, pul, nahar, kuan ya pipeline…" (Was it construction work, as the BOCW Act defines it?) | `haan` |
 | "Site par kya kaam chala? Slab, chunai, plaster, …?" (What work?) | `chunai` |
 | **Read-back:** "Is hafte: 6 din, Bailey Road wali site, Sharma thekedar, chunai ka kaam. Sahi hai? Haan ya na." | `haan` |
 | "Aapka hafta darj ho gaya. Pichhle 12 mahine mein aapke 90 din darj hain. Badhai ho! Aapke 90 din poore ho gaye. Aapke 2 site, 2 thekedar, aur kul 90 din darj hain. Kya yeh sab sahi hai?" | `haan` |

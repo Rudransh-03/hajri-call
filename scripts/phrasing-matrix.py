@@ -69,6 +69,11 @@ WEEKLY_PATHS = {
     'week_is_construction': ['5 din', 'Bailey Road wali site', 'haan', 'nahi'],
     'week_work_type': ['5 din', 'Bailey Road wali site', 'haan', 'nahi', 'haan'],
     'readback': ['5 din', 'Bailey Road wali site', 'haan', 'nahi', 'haan', 'chunai'],
+    'readback_nc': ['5 din', 'Bailey Road wali site', 'haan', 'nahi', 'nahi'],
+    'week_contractor': ['5 din', 'Gandhi Maidan ke paas nayi site'],
+    'ask_munshi': ['5 din', 'Gandhi Maidan ke paas nayi site', 'pata nahi'],
+    'contractor_phone': ['5 din', 'Gandhi Maidan ke paas nayi site', 'Verma ji'],
+    'which_wrong': ['5 din', 'Bailey Road wali site', 'haan', 'nahi', 'haan', 'chunai', 'na'],
 }
 ONB_PATHS = {
     'consent': [],
@@ -158,6 +163,39 @@ for a, wt in [('chunai', 'chunai'), ('chinai', 'chunai'), ('int jodai', 'chunai'
 for a in ['hmm', 'pata nahi', 'asdfgh', 'kya bola aapne']:
     C('week_work_type', a, 'reask')
 
+# ── questions back / "nahi" as no-name / "sab kuch" (28 Nov hardening) ──
+QB = [('kyu?', 'explain_why'), ('matlab?', 'explain_why'), ('kitna paisa lagega?', 'faq_cost'), ('क्यों पूछ रहे हो', 'explain_why'),
+      ('phir se boliye', 'repeat_ok'), ('फिर से बोलिए', 'repeat_ok'), ('haan ji bolo', 'repeat_ok'), ('hello', 'repeat_ok'), ('kya bola aapne', 'repeat_ok')]
+for qk in ['week_days', 'week_site', 'confirm_site', 'week_contractor', 'ask_munshi', 'week_more_sites', 'week_work_type', 'readback', 'which_wrong']:
+    for a, k in QB:
+        C(qk, a, f'qb:{k}')
+for qk in ['consent', 'ask_name', 'ask_age', 'ask_village', 'ask_slot']:
+    for a, k in [('kyu?', 'explain_why'), ('kitna paisa lagega?', 'faq_cost'), ('phir se boliye', 'repeat_ok')]:
+        C(qk, a, f'qb:{k}')
+for a in ['kyu nahi judega', 'गिनती में नहीं आएगा', 'kyun?', 'matlab?', 'ginti mein kyu nahi']:
+    C('readback_nc', a, 'qb:explain_counting')
+C('week_is_construction', 'kyu?', 'qb:explain_counting')
+for a in ['nahi', 'koi nahi', 'nahi hai', 'मुझे नहीं पता', 'koi thekedar nahi tha']:
+    C('week_contractor', a, 'next:ask_munshi')
+    C('ask_munshi', a, 'next:week_more_sites')
+for a in ['chunai', 'haan', 'sab kuch', '5', 'asdfgh']:
+    C('week_contractor', a, 'reask')
+    C('ask_munshi', a, 'reask')
+for a in ['chunai', 'sab kuch', 'plaster ka kaam']:
+    C('week_site', a, 'reask')
+for a in ['nahi', 'nahi pata', 'malooom nhi', 'मालूम नहीं', 'number nahi hai mere paas']:
+    C('contractor_phone', a, 'next:week_more_sites')
+for a in ['sab kuch', 'सब कुछ', 'sab galat', 'poora galat hai']:
+    C('which_wrong', a, 'next:week_days')
+for a in ['kuch nahi, sahi hai', 'sab sahi hai']:
+    C('which_wrong', a, 'next:readback')
+C('which_wrong', 'kaam ka type', 'next:week_is_construction')
+for a in ['marammat ka kaam', 'pipeline bichhana', 'nahar ki khudai', 'kuan khodna', 'painting', 'site par safai', 'मरम्मत', 'नहर', 'pul banana', 'railway line']:
+    C('week_is_construction', a, 'next:week_work_type')
+for a in ['kheti', 'factory mein', 'dukaan par', 'ghar ka kaam', 'खेती']:
+    C('week_is_construction', a, 'next:readback')
+C('week_work_type', 'sab kuch', 'reask')
+
 # ── sign-up ──
 for a in ['haan', 'haan ji shuru karo', 'ji', 'theek hai', 'हाँ', 'ok']:
     C('consent', a, 'next:ask_prior')
@@ -223,6 +261,8 @@ for qk, ans, exp in CASES:
         ok = not saved and ('off_topic' in keys or 'off_topic_end' in keys)
     elif exp == 'live':
         ok = live
+    elif exp.startswith('qb:'):
+        ok = live and not saved and exp[3:] in keys and nxt == asked
     results.append((ok, qk, ans, exp, parsed, keys))
     if live:
         http('POST', f'/api/call/{cid}/hangup', {})

@@ -170,8 +170,11 @@ const NON_ANSWER = new Set([
   'matlab', 'yaar', 'yar', 'bhai', 'bhaiya', 'sir', 'madam', 'abhi', 'ruko', 'ruk', 'wait', 'ek', 'minute', 'second', 'accha', 'achha', 'acha',
   'sun', 'suno', 'suniye', 'awaz', 'awaaz', 'aawaz', 'aa', 'rahi', 'raha', 'kuch', 'pata', 'malum', 'maloom', 'yaad', 'nahi', 'bas', 'aur',
   'wahi', 'vahi', 'yahi', 'ye', 'yeh', 'wo', 'woh', 'is', 'us', 'kar', 'karo', 'do', 'de', 'mujhe', 'humko', 'aap', 'tum', 'main', 'mai',
-  'blah', 'bla', 'test', 'testing', 'mic', 'check', 'bola', 'boli', 'bole', 'bolna', 'kaha', 'kahaa', 'suna', 'suno', 'sunai', 'diya', 'aapne', 'apne', 'tumne', 'maine', 'humne', 'ne', 'ji', 'jee',
+  'sab', 'kuchh', 'sabkuch', 'sabkuchh', 'sabhi', 'blah', 'bla', 'test', 'testing', 'mic', 'check', 'bola', 'boli', 'bole', 'bolna', 'kaha', 'kahaa', 'suna', 'suno', 'sunai', 'diya', 'aapne', 'apne', 'tumne', 'maine', 'humne', 'ne', 'ji', 'jee',
 ]);
+/** Trade words alone ("chunai", "plaster") describe the work: never a name, site or village. */
+const TRADE_ONLY = new Set(['chunai', 'chunaai', 'chinai', 'slab', 'dhalai', 'lenter', 'plaster', 'palstar', 'painting', 'paint', 'putty', 'tiles', 'tile', 'sariya', 'saria', 'mitti', 'khudai', 'marammat', 'beldari', 'mazdoori', 'majdoori', 'kaam', 'kam', 'ka', 'ki', 'ke', 'tha', 'thi']);
+
 const KEYBOARD_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 
 function isNoiseToken(t: string): boolean {
@@ -190,11 +193,11 @@ function isNoiseToken(t: string): boolean {
 export function isNonAnswer(text: string): boolean {
   if (isDontKnow(text)) return true;
   const toks = latinText(String(text ?? '')).split(/[^a-z0-9]+/).filter(Boolean);
-  return toks.length === 0 || toks.every(isNoiseToken);
+  return toks.length === 0 || toks.every(isNoiseToken) || toks.every((t) => isNoiseToken(t) || TRADE_ONLY.has(t));
 }
 
 export function extractPersonName(text: string): string | null {
-  if (isNonAnswer(text)) return null;
+  if (isNonAnswer(text) || hasNoNameWord(text)) return null;
   const n = cleanSpoken(text);
   if (!n || !/[\p{L}]/u.test(n)) return null;
   return displayName(n);
@@ -210,10 +213,33 @@ export function extractSiteName(text: string): string | null {
 
 /** A contractor name from "Sharma ji", "thekedar ka naam Yadav hai". */
 export function extractContractorName(text: string): string | null {
-  if (isNonAnswer(text)) return null;
+  if (isNonAnswer(text) || hasNoNameWord(text) || isNoneAnswer(text)) return null;
   const n = cleanSpoken(text, ['munshi', 'supervisor', 'supervaizar'], ['munshi', 'supervisor']);
   if (!n || !/[\p{L}]/u.test(n)) return null;
   return displayName(n);
+}
+
+/** Work / trade words: never a person's or contractor's name on their own ("chunai" is not "Chunai thekedar"). */
+const WORK_WORDS = new Set([
+  'chunai', 'chunaai', 'chinai', 'slab', 'dhalai', 'lenter', 'plaster', 'palstar', 'painting', 'paint', 'putty', 'tiles', 'tile', 'sariya', 'saria',
+  'mitti', 'khudai', 'marammat', 'beldari', 'helper', 'mazdoori', 'majdoori', 'kaam', 'kam', 'site', 'din', 'building', 'sadak', 'construction',
+  'thekedar', 'thekedaar', 'contractor', 'munshi', 'supervisor', 'ka', 'ki', 'ke', 'tha', 'thi', 'the', 'kiya', 'karta', 'karte', 'chala', 'chal', 'raha',
+]);
+
+/** True when every word is filler or a trade word: no name in it. */
+function hasNoNameWord(text: string): boolean {
+  const toks = latinText(String(text ?? '')).split(/[^a-z0-9]+/).filter(Boolean);
+  return toks.length === 0 || toks.every((t) => isNoiseToken(t) || WORK_WORDS.has(t));
+}
+
+/** "nahi", "koi nahi", "nahi hai", "koi thekedar nahi tha", "no": there is nobody he can name. */
+export function isNoneAnswer(text: string): boolean {
+  const t = ` ${latinText(String(text ?? ''))} `.replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+  return (
+    /^ (nahi|nahin|nai|nhi|na|naa|no|nope|ji nahi|ji nahin|nahi ji|nahin ji|koi nahi|koi nahin|koi nai|nahi hai|nahin hai|nahi tha|nahin tha|koi nahi hai|koi nahin hai|koi nahi tha|koi nahin tha) $/.test(t) ||
+    /\bkoi (thekedar|thekedaar|contractor|munshi|supervisor) (nahi|nahin|nai)\b/.test(t) ||
+    /\b(thekedar|thekedaar|contractor|munshi|supervisor) (nahi|nahin|nai) (hai|tha|the)\b/.test(t)
+  );
 }
 
 /** "naam nahi pata", "pata nahi", "yaad nahi", "पता नहीं" → true (§7.4, E12). */
@@ -223,6 +249,7 @@ export function isDontKnow(text: string): boolean {
     /\b(pata|pta|maloom|malum|maalum|maaloom|yaad|yad|gyan|gyaan)\s+(nahi|nahin|nai|na|nhi)\b/.test(t) ||
     /\b(nahi|nahin|nai|nhi)\s+(pata|pta|maloom|malum|maalum|yaad|jaanta|janta|jante|jaante|janti)\b/.test(t) ||
     /\b(dont|do not|don t) know\b|\bnot sure\b|\bno idea\b|\bunknown\b/.test(t) ||
-    /\bkoi (naam )?nahi\b/.test(t)
+    /\bkoi (naam )?nahi\b/.test(t) ||
+    /\bkya pata\b|\bpata nahin?\b|\bnahi maloom\b/.test(t)
   );
 }

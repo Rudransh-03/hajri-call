@@ -9,6 +9,7 @@
  */
 import type { Choice, ContractorBatch, DialogContext, Effect, PromptOut, SessionState, StepResult, TurnInput } from '@/contracts';
 import { detectIntent } from './parse/intents';
+import { detectQuestionBack } from './parse/questions';
 import { jaroWinkler } from './parse/names';
 import { latinTokens, phonetic } from './parse/normalize';
 import { parseYesNo } from './parse/yesno';
@@ -136,6 +137,19 @@ export function contractorStep(s: SessionState, input: TurnInput, ctx: DialogCon
   }
   const batch = batchOf(b, (s.draft as unknown as CDraft).batch ?? 0);
   const ids = batch.map((w) => w.id);
+  // "kitna paisa lagega?": the call is free. "phir se boliye", "kya bola", "hello", "kaun?": read the
+  // same names again. Both capped like questions.
+  const qb = detectQuestionBack(text);
+  if (qb === 'cost' && !NEGATIVE.test(lat)) {
+    const q = (s.retries.contractor_question = (s.retries.contractor_question ?? 0) + 1);
+    if (q <= 2) return out(s, ctx, [P('faq_cost')]);
+    return next(s, ctx, [], []);
+  }
+  if (qb === 'repeat' && !NEGATIVE.test(lat)) {
+    const q = (s.retries.contractor_question = (s.retries.contractor_question ?? 0) + 1);
+    if (q <= 2) return out(s, ctx, [P('repeat_ok')]);
+    return next(s, ctx, [], []);
+  }
   if ((QUESTION.test(lat) || /[?？]/.test(text)) && !NEGATIVE.test(lat)) {
     const q = (s.retries.contractor_question = (s.retries.contractor_question ?? 0) + 1);
     if (q <= 2) return out(s, ctx, [P('contractor_explain')]);

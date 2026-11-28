@@ -4,7 +4,7 @@
  */
 import type { Extraction } from '@/contracts';
 import { detectIntent } from '../parse/intents';
-import { extractContractorName, extractPersonName, extractSiteName, isDontKnow } from '../parse/names';
+import { extractContractorName, extractPersonName, extractSiteName, isDontKnow, isNoneAnswer } from '../parse/names';
 import { latinText } from '../parse/normalize';
 import { parseAge, parseDays } from '../parse/numbers';
 import { parseSlot, parseState, parseVillage } from '../parse/place';
@@ -30,9 +30,9 @@ export function parseWhichWrong(text: string): WhichWrong | null {
 export const SAVE_CONFIRM_STEPS = new Set(['readback', 'onboard_readback', 'eligible_confirm', 'consent', 'confirm_delete_1', 'confirm_delete_2', 'contractor_batch']);
 
 const CONSTRUCTION_WORDS =
-  /\b(building|bilding|biulding|imarat|imaarat|makaan|makan|makkan|ghar\s+ban|flat|apartment|mall|sadak|sarak|road|rasta|raasta|pul|pull|bridge|naali|nali|chhat|deewar|diwar|plaster|chunai|slab|dhalai|lenter|construction|nirmaan|nirman|site)\b/;
+  /\b(building|bilding|biulding|imarat|imaarat|makaan|makan|makkan|ghar\s+ban|flat|apartment|mall|sadak|sarak|road|rasta|raasta|pul|pull|bridge|naali|nali|chhat|deewar|diwar|plaster|chunai|slab|dhalai|lenter|construction|nirmaan|nirman|niraman|site|marammat|maramat|marammaat|repair|repairing|pipeline|pip\w*|paip\w*|nahar|nahr|canal|kuan|kuaan|kuwan|kua|kuaa|well|dam|baandh|railway|rail|relve|patri|tower|taawar|khamba|khambha|bijli\s+ka\s+khamba|cable|todna|todai|todaai|tod\s+fod|demolition|painting|paint|putai|tiles|tile|sariya|saria|mitti|khudai|khodai|khodna|khudna|beldari|safai\s+site|site\s+par\s+safai)\b/;
 const NOT_CONSTRUCTION_WORDS =
-  /\b(dukaan|dukan|shop|loading|unloading|godown|gowdown|factory|fectory|kheti|khet|hotel|dhaba|restaurant|bartan|jhadu|rickshaw|riksha|thela|gaadi\s+chala|driver|security|guard|chowkidar|ghar\s+ka\s+kaam|household)\b/;
+  /\b(dukaan|dukan|shop|loading|unloading|godown|gowdown|factory|fectory|faiktri|kheti|khet|kisani|hotel|dhaba|restaurant|bartan|jhadu|rickshaw|riksha|thela|gaadi\s+chala|driver|security|guard|chowkidar|ghar\s+ka\s+kaam|gharelu|household|dukandari)\b/;
 
 /**
  * Answers that are yes/no in context even without "haan"/"nahi":
@@ -87,7 +87,8 @@ export function extractRules(questionKey: string, text: string): Extraction {
       return { ...base, value: v, ambiguous: false, confidence: v ? 0.7 : 0 };
     }
     case 'contractor': {
-      if (isDontKnow(text)) return { ...base, value: null, ambiguous: false, confidence: 0.85 };
+      // "pata nahi", but also a plain "nahi" / "koi nahi" / "nahi hai" (no contractor or munshi he can name).
+      if (isDontKnow(text) || isNoneAnswer(text)) return { ...base, value: null, ambiguous: false, confidence: 0.85 };
       const v = extractContractorName(text);
       return { ...base, value: v, ambiguous: false, confidence: v ? 0.7 : 0 };
     }

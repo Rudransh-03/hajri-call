@@ -222,8 +222,23 @@ S('W21', '"mera code" when he has one → code read twice', lambda i: weekly(i, 
 S('W22', 'days = 1 → no "other site?" question', lambda i: weekly(i, 'Ramesh Kumar'),
   [('ek din', ['ask:week_site']), ('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:week_is_construction'])])
 S('W24', 'unclear 5 times at the days question → polite end, retry tomorrow, nothing saved (never loops)', lambda i: weekly(i, 'Ramesh Kumar'),
-  [('hmm', ['live']), ('arre', ['live']), ('uh', ['live', 'say:button_fallback']), ('kya', ['live', 'say:button_fallback']),
+  [('hmm', ['live']), ('arre', ['live']), ('uh', ['live', 'say:button_fallback']), ('umm', ['live', 'say:button_fallback']),
    ('pata nahi kya', ['done:dropped', 'say:unclear_end', 'eff:scheduleCall', 'noeff:saveEntry'])])
+S('W26', 'non-construction read-back: "kyu nahi judega" → explained, read-back again; then haan saves (not counted)', lambda i: weekly(i, 'Ramesh Kumar'),
+  [('6 din', ['ask:week_site']), ('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:week_more_sites']), ('nahi', ['ask:week_is_construction']),
+   ('kheti', ['say:non_construction', 'ask:readback']), ('kyu nahi judega', ['say:explain_counting', 'ask:readback', 'noeff:saveEntry']),
+   ('गिनती में नहीं आएगा', ['say:explain_counting', 'ask:readback', 'noeff:saveEntry']), ('haan', ['eff:saveEntry'])])
+S('W27', '"Kya galat hai?" → "sab kuch" → the whole week asked again, then saved', lambda i: weekly(i, 'Ramesh Kumar'),
+  HAPPY + [('na', ['ask:which_wrong']), ('sab kuch', ['say:restart_week', 'ask:week_days']), ('paanch din', ['ask:week_site']),
+           ('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:week_more_sites']), ('nahi', ['ask:week_is_construction']),
+           ('haan', ['ask:week_work_type']), ('plaster', ['ask:readback', 'text:5 din']), ('haan', ['eff:saveEntry'])])
+S('W28', 'new site, "nahi" for thekedar and munshi → contractor unknown, never "Chunai thekedar"; saved', lambda i: weekly(i, 'Ramesh Kumar'),
+  [('6 din', ['ask:week_site']), ('Gandhi Maidan ke paas nayi site', ['ask:week_contractor']), ('chunai', ['ask:week_contractor', 'say:repeat_name']),
+   ('nahi', ['ask:ask_munshi']), ('koi nahi', ['ask:week_more_sites']), ('nahi', ['ask:week_is_construction']), ('haan', ['ask:week_work_type']),
+   ('chunai', ['ask:readback']), ('haan', ['eff:saveEntry'])])
+S('W29', 'questions back mid-call ("kitna paisa lagega?", "phir se boliye", "kyu?") → answered, same question, nothing lost', lambda i: weekly(i, 'Ramesh Kumar'),
+  [('kitna paisa lagega?', ['say:faq_cost', 'ask:week_days']), ('6 din', ['ask:week_site']), ('phir se boliye', ['say:repeat_ok', 'ask:week_site']),
+   ('Bailey Road wali site', ['ask:confirm_site']), ('kyu?', ['say:explain_why', 'ask:confirm_site']), ('haan', ['ask:week_more_sites'])])
 S('W25', 'rubbish at the read-back 4 times → polite end, nothing saved', lambda i: weekly(i, 'Ramesh Kumar'),
   HAPPY + [('kuch bhi', ['live']), ('asdf', ['live']), ('hmm hmm', ['live']), ('blah', ['done:dropped', 'say:unclear_end', 'noeff:saveEntry'])])
 S('W23', '7 days accepted (boundary)', lambda i: weekly(i, 'Ramesh Kumar'), [('saat din', ['ask:week_site'])])
@@ -331,7 +346,7 @@ S('O12', '"band karo" during sign-up → confirms, do-not-call, nothing stored',
 S('O13', 'silence twice during sign-up → ends, nothing stored', NEW('+919812300113'),
   [('haan', ['ask:ask_prior']), ({'silence': True}, ['live']), ({'silence': True}, ['done:dropped', 'noeff:createWorker'])])
 S('O15', 'age answer unclear 4 times → polite end, nothing stored (never loops)', NEW('+919812300115'),
-  ONB[:4] + [('pata nahi', ['ask:repeat_age']), ('hmm', ['live']), ('kya', ['live']), ('arre', ['done:dropped', 'say:unclear_end', 'noeff:createWorker'])])
+  ONB[:4] + [('pata nahi', ['ask:repeat_age']), ('hmm', ['live']), ('umm', ['live']), ('arre', ['done:dropped', 'say:unclear_end', 'noeff:createWorker'])])
 S('O14', 'sign-up fully in Devanagari (as Chrome returns speech)', NEW('+919812300114'),
   [('हां', ['ask:ask_prior']), ('नहीं', ['ask:ask_name']), ('संजय यादव', ['ask:ask_father']), ('रामनाथ यादव', ['ask:ask_age']), ('28 साल', ['ask:ask_village']),
    ('दानापुर पटना', ['ask:ask_state', 'text:patna']), ('बिहार', ['ask:ask_slot']), ('रविवार शाम 7 बजे', ['ask:ask_current_site']),

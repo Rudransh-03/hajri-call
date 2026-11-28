@@ -38,7 +38,7 @@ open -a "Google Chrome" http://localhost:3000/call
 | | | "Bailey Road wali site" | "Kaunsi site par kaam kiya? Jagah ka naam boliye." | |
 | | | "haan" | "Bailey Road wali site, Sharma thekedar, wahi pichhle hafte wali?" | |
 | | | "nahi" | "Kya kisi aur site par bhi kaam kiya?" | |
-| | | "haan" | "Kya yeh building ya sadak banane ka kaam tha?" | |
+| | | "haan" | "Kya yeh nirmaan ka kaam tha? Jaise building, sadak, pul, nahar, kuan ya pipeline banana, marammat ya todna." | |
 | | | "chunai" | "Site par kya kaam chala? Slab, chunai, plaster, painting, tiles, sariya, ya mitti?" | |
 | | | "haan" | **Read-back:** "Is hafte: 6 din, Bailey Road wali site, Sharma thekedar, chunai ka kaam. Sahi hai? Haan ya na." → "Aapka hafta darj ho gaya. Pichhle 12 mahine mein aapke 90 din darj hain. Badhai ho! Aapke 90 din poore ho gaye. Aapke 2 site, 2 thekedar, aur kul 90 din darj hain. Kya yeh sab sahi hai?" | Counter on screen: **84 → 90**. "Nothing is saved until he says haan." |
 | | | "haan" | "Aapka code hai: *2, J, K, S, K, 3*. Dobara: *2, J, K, S, K, 3*. Apne nazdeeki CSC ya cyber cafe par yeh code dikhayein." + the **SMS** card in the phone frame | "90 days. A 6-character code, read twice and sent by SMS." |

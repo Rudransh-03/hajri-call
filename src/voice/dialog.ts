@@ -30,7 +30,8 @@ import type {
 import { contractorStart, contractorStep } from './contractor';
 import { WORK_TYPES } from '@/contracts';
 import { extractRules, type WhichWrong } from './extract/rules';
-import { detectIntent } from './parse/intents';
+import { detectIntent, STRONG_INTENTS } from './parse/intents';
+import { detectQuestionBack } from './parse/questions';
 import {
   extractContractorName,
   extractSiteName,
@@ -122,6 +123,7 @@ export interface Draft {
   merge?: boolean; // §4.5 branch: "Kya aap pehle Hajri Call se jude the?" → haan
   mergeTried?: boolean;
   voice?: VoiceMatch; // worst voice-match seen on this call's turns (§9.4)
+  summaryTotal?: number; // the 90-day summary's total, to read it again on request
   consentAsked?: boolean; // §4.7 contractor-consent question asked in this call
   consentFor?: { contractorId: string; contractorName: string };
   pendingTotal?: number; // counted total, held while the consent question is asked
@@ -495,6 +497,7 @@ function afterProgress(s: SessionState, ctx: DialogContext, say: PromptOut[], ef
   }
   if (total >= TARGET_DAYS && age != null && age >= 18 && age <= 60 && (s.workerId || ctx.worker?.id)) {
     say.push(P('eligible'), summaryPrompt(s, ctx, total));
+    D(s).summaryTotal = total; // "phir se boliye" at the summary reads it again
     go(s, 'eligible_confirm');
     return result(s, ctx, say, effects);
   }
@@ -1092,6 +1095,18 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
     }
 
     case 'which_wrong': {
+      const t = ` ${latinText(said)} `;
+      // "kuch nahi, sahi hai" / "sab sahi": nothing is wrong after all → read the week back again.
+      if (/\b(kuch|kuchh|kuchch)\s+(nahi|nahin|nai)\b|\b(sab|sabhi|sara|saara)\s+(sahi|theek|thik)\b|^\s*(sahi|theek|thik)(\s+(hai|tha))?\s*$|\bkoi\s+(galti|galati)\s+(nahi|nahin)\b/.test(t)) {
+        go(s, 'readback');
+        return result(s, ctx, []);
+      }
+      // "sab kuch" / "sab galat" / "poora galat": ask the whole week again from the days.
+      if (/\b(sab|sabhi|sara|saara|sabkuch|sabkuchh|poora|pura|puri|poori|everything|all)\b/.test(t)) {
+        s.draft = { lines: [{}], idx: 0, ...(d.voice ? { voice: d.voice } : {}) } satisfies Draft;
+        go(s, 'week_days');
+        return result(s, ctx, [P('restart_week')]);
+      }
       const v = typeof ext.value === 'string' ? (ext.value as WhichWrong) : null;
       if (!v) return reask(s, ctx, 'choice');
       d.fix = { field: v, idx: 0 };
@@ -1350,7 +1365,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
       // Ask the details again from the name (consent is kept).
       s.draft = { consentAt: d.consentAt } satisfies Draft;
       go(s, 'ask_name');
-      return result(s, ctx, [P('not_understood')], [], [P('ask_name')]);
+      return result(s, ctx, [P('restart_week')], [], [P('ask_name')]);
     }
 
     default:
@@ -1444,7 +1459,46 @@ function step(state: SessionState, input: TurnInput, ctx: DialogContext): StepRe
   const ext: Extraction = !dtmf && input.extraction && input.extraction.field === field ? input.extraction : extractRules(s.step, said);
   const intent = dtmf ? null : ext.intent ?? detectIntent(said);
 
+  if (!dtmf && !(intent && STRONG_INTENTS.includes(intent))) {
+    const qb = questionBack(s, ctx, ext, said);
+    if (qb) return qb;
+  }
   return handleIntent(s, ctx, intent, ext) ?? handleStep(s, ctx, ext, said);
+}
+
+/** Steps where any parsed value is an answer; a question-back only counts when nothing parsed. */
+const VALUE_FIELDS = new Set(['days', 'age', 'work_type', 'which_wrong', 'phone', 'slot', 'state']);
+
+/**
+ * "kyu?", "matlab?", "kitna paisa lagega?", "gintī mein nahi aayega?", "phir se boliye", "hello":
+ * a short answer, then the same question again (never read as "na" or saved as a name). Capped so a
+ * call can't loop: after 4 at one question it ends politely like any unclear answer.
+ */
+function questionBack(s: SessionState, ctx: DialogContext, ext: Extraction, said: string): StepResult | null {
+  const kind = detectQuestionBack(said);
+  if (!kind) return null;
+  const field = fieldForStep(s.step);
+  // (work type: the "anything else = other" fallback is not a real answer when he asked a question)
+  const fallbackOther = (field === 'work_type' && ext.value === 'other' && ext.confidence < 0.8) || (field === 'slot' && ext.confidence < 0.5);
+  if (VALUE_FIELDS.has(field) && ext.value !== null && ext.value !== undefined && !ext.ambiguous && !fallbackOther) return null;
+  const key = `q:${s.step}`;
+  const n = (s.retries[key] = (s.retries[key] ?? 0) + 1);
+  if (n >= 4) return unclearEnd(s, ctx);
+  const d = D(s);
+  const nonConstruction = d.isConstruction === false && (s.step === 'readback' || s.step === 'which_wrong');
+  const say =
+    kind === 'cost'
+      ? P('faq_cost')
+      : kind === 'counting' || (kind === 'why' && (nonConstruction || s.step === 'week_is_construction'))
+        ? P('explain_counting')
+        : kind === 'why'
+          ? P(s.step === 'contractor_phone' ? 'explain_why.contractor_phone' : 'explain_why')
+          : P('repeat_ok');
+  // At the 90-day summary, "phir se boliye" / "kyu?" hears the summary again, not only "Kya yeh sab sahi hai?".
+  if (s.step === 'eligible_confirm' && d.summaryTotal != null && (kind === 'repeat' || kind === 'why')) {
+    return result(s, ctx, [say, summaryPrompt(s, ctx, d.summaryTotal)]);
+  }
+  return result(s, ctx, [say]);
 }
 
 export const dialog = { start, step } satisfies DialogApi;
