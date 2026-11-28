@@ -27,6 +27,7 @@ import { hasPendingReviewCall } from '@/domain/review';
 import { workerContractors } from '@/domain/sites';
 import { ContractorPhoneForm } from '@/components/worker/ContractorPhone';
 import { maskPhone } from '@/lib/phone';
+import { BREAKDOWN_NOTE, breakdownTotal } from '@/components/declaration/breakdown';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Worker' };
@@ -119,6 +120,9 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div>
               <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500">भरोसा / By trust level</h2>
+              <p className="mt-1 text-xs text-stone-500">
+                {breakdownTotal(progress.countedDays).hi} / {breakdownTotal(progress.countedDays).en}:
+              </p>
               <ul className="mt-2 space-y-1.5">
                 {([...LEVELS].reverse() as Level[]).map((l) => (
                   <li key={l} className="flex items-center justify-between gap-2">
@@ -130,6 +134,7 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
               <div className="mt-2">
                 <LevelMix byLevel={progress.byLevel} legend={false} />
               </div>
+              <p className="mt-1 text-[11px] text-stone-500">{BREAKDOWN_NOTE.en}</p>
             </div>
             <div>
               <h2 className="text-sm font-bold uppercase tracking-wider text-stone-500">राज्य / By state</h2>

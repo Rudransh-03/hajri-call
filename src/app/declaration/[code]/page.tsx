@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import QRCode from 'qrcode';
-import type { Level } from '@/contracts';
 import { TID } from '@/contracts';
 import { logAccess, type DeclarationSnapshot } from '@/domain/declaration';
 import { config } from '@/lib/config';
@@ -11,12 +10,12 @@ import { CodeProblem, CodeWithdrawn, LiveFlags } from '@/components/declaration/
 import { flagsRaisedSince, lookupCode } from '@/components/declaration/status';
 import { PrintButton } from '@/components/declaration/PrintButton';
 import { pageRequestInfo } from '@/components/declaration/request';
-import { FLAG_LABEL, LEVEL_LABEL, WORK_TYPE_LABEL, fmtDate, fmtDateTime, stateName } from '@/components/labels';
+import { BREAKDOWN_LABEL, BREAKDOWN_NOTE, BREAKDOWN_ORDER, breakdownTotal } from '@/components/declaration/breakdown';
+import { FLAG_LABEL, WORK_TYPE_LABEL, fmtDate, fmtDateTime, stateName } from '@/components/labels';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Declaration', robots: { index: false } };
 
-const LEVEL_ORDER: Level[] = ['contractor_confirmed', 'coworker_confirmed', 'self_declared'];
 
 export default async function DeclarationPage({ params }: { params: Promise<{ code: string }> }) {
   const { code: raw } = await params;
@@ -158,14 +157,24 @@ export default async function DeclarationPage({ params }: { params: Promise<{ co
                 <span data-testid={TID.declarationTotal}>{s.totals.countedDays}</span>
               </p>
             </div>
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-1 self-center">
-              {LEVEL_ORDER.map((l) => (
-                <Row key={l} label={`${LEVEL_LABEL[l].hi} / ${LEVEL_LABEL[l].en}`} value={`${s.totals.byLevel[l] ?? 0} दिन / days`} />
-              ))}
-              <Row label="साइटें / Sites" value={s.totals.sites} />
-              <Row label="ठेकेदार / Contractors" value={s.totals.contractors} />
-              <Row label="हफ्ते / Weeks" value={s.totals.weeks} />
-            </dl>
+            <div className="self-center">
+              <p className="text-[12px] font-bold" data-testid="declaration-breakdown-total">
+                {breakdownTotal(s.totals.countedDays).hi} / {breakdownTotal(s.totals.countedDays).en}:
+              </p>
+              <dl className="mt-0.5 space-y-0.5 border-l-2 border-black pl-3">
+                {BREAKDOWN_ORDER.map((l) => (
+                  <Row key={l} label={`${BREAKDOWN_LABEL[l].hi} / ${BREAKDOWN_LABEL[l].en}`} value={`${s.totals.byLevel[l] ?? 0} दिन / days`} />
+                ))}
+              </dl>
+              <p className="mt-1 text-[10.5px] text-stone-700">
+                {BREAKDOWN_NOTE.hi} / {BREAKDOWN_NOTE.en}
+              </p>
+              <dl className="mt-1.5 grid grid-cols-3 gap-x-4">
+                <Row label="साइटें / Sites" value={s.totals.sites} />
+                <Row label="ठेकेदार / Contractors" value={s.totals.contractors} />
+                <Row label="हफ्ते / Weeks" value={s.totals.weeks} />
+              </dl>
+            </div>
           </div>
           {Object.keys(s.totals.byState).length > 1 && (
             <p className="mt-2 text-[12px]">

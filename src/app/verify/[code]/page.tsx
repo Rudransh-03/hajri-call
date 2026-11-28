@@ -8,13 +8,13 @@ import { LevelBadge } from '@/components/badges';
 import { CodeProblem, CodeWithdrawn, LiveFlags } from '@/components/declaration/CodeProblem';
 import { flagsRaisedSince, lookupCode } from '@/components/declaration/status';
 import { pageRequestInfo } from '@/components/declaration/request';
-import { LEVEL_LABEL, fmtDate, fmtDateTime, stateName } from '@/components/labels';
+import { BREAKDOWN_LABEL, BREAKDOWN_NOTE, BREAKDOWN_ORDER, breakdownTotal } from '@/components/declaration/breakdown';
+import { fmtDate, fmtDateTime, stateName } from '@/components/labels';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Verify', robots: { index: false } };
 
 const IST_MS = 330 * 60 * 1000;
-const LEVEL_ORDER: Level[] = ['contractor_confirmed', 'coworker_confirmed', 'self_declared'];
 
 /** Initials only, e.g. 'R. K.' (§4.10: no full name). */
 function initialsOf(name: string): string {
@@ -121,15 +121,21 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
           <span className="text-5xl font-extrabold tabular-nums">{s.totals.countedDays}</span>
           <span className="font-semibold text-stone-600">दिन / counted days (12 months)</span>
         </p>
-        <ul className="mt-3 space-y-1.5 text-sm">
-          {LEVEL_ORDER.map((l) => (
-            <li key={l} className="flex items-center justify-between">
+        <p className="mt-3 text-sm font-semibold" data-testid="verify-breakdown-total">
+          {breakdownTotal(s.totals.countedDays).hi} / {breakdownTotal(s.totals.countedDays).en}:
+        </p>
+        <ul className="mt-1.5 space-y-1.5 text-sm">
+          {BREAKDOWN_ORDER.map((l) => (
+            <li key={l} className="flex items-center justify-between gap-3 border-l-2 border-stone-300 pl-3">
               <span>
-                {LEVEL_LABEL[l].hi} / {LEVEL_LABEL[l].en}
+                {BREAKDOWN_LABEL[l].hi} / {BREAKDOWN_LABEL[l].en}
               </span>
               <b className="tabular-nums">{s.totals.byLevel[l] ?? 0}</b>
             </li>
           ))}
+          <li className="text-xs text-stone-500">
+            {BREAKDOWN_NOTE.hi} / {BREAKDOWN_NOTE.en}
+          </li>
           {upgradedDays > 0 && (
             <li className="flex items-center justify-between text-emerald-800" data-testid="verify-upgraded-since">
               <span>जारी होने के बाद पुष्टि / Confirmed since issue</span>
