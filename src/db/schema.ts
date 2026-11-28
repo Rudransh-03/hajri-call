@@ -185,6 +185,31 @@ ALTER TABLE workers ADD COLUMN contractor_consent_asked_at TEXT;
 ALTER TABLE contractors ADD COLUMN unreliable INTEGER DEFAULT 0;
 `;
 
-export const MIGRATIONS: readonly string[] = [SPEC_SCHEMA + ADDITIONS_V1, ADDITIONS_V2];
+/** Helper review (record_disputed): every void-week and flag resolution is logged with a note. */
+const ADDITIONS_V3 = `
+CREATE TABLE IF NOT EXISTS review_log (
+  id TEXT PRIMARY KEY,
+  worker_id TEXT, entry_id TEXT, flag_id TEXT, week_start TEXT,
+  action TEXT NOT NULL,             -- void_week | resolve_flag | merge_site | contractor_phone
+  note TEXT, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_review_worker ON review_log(worker_id, at);
+-- §4.7/F8: a worker said he doesn't know (or won't give) a contractor's number: never ask him again.
+CREATE TABLE IF NOT EXISTS contractor_phone_declined (
+  worker_id TEXT NOT NULL, contractor_id TEXT NOT NULL, at TEXT NOT NULL,
+  PRIMARY KEY (worker_id, contractor_id)
+);
+-- Other names workers use for the same site ("Zoo ke paas wali site" = "Bailey Road wali site").
+CREATE TABLE IF NOT EXISTS site_aliases (
+  id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  alias_spoken TEXT NOT NULL, alias_latin TEXT,
+  source TEXT,                      -- worker:<id> | merge | helper
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_site_aliases_site ON site_aliases(site_id);
+`;
+
+export const MIGRATIONS: readonly string[] = [SPEC_SCHEMA + ADDITIONS_V1, ADDITIONS_V2, ADDITIONS_V3];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

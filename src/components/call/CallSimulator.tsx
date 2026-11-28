@@ -67,7 +67,7 @@ export interface SimWeek {
 }
 
 type Status = 'idle' | 'live' | 'ended';
-type CallKind = 'weekly' | 'onboarding' | 'contractor';
+type CallKind = 'weekly' | 'onboarding' | 'contractor' | 'review';
 type Heard = NonNullable<TurnResponse['heard']>;
 type Bubble =
   | { id: number; kind: 'system'; prompt: PromptOut }
@@ -158,12 +158,15 @@ export function CallSimulator({
   weeks,
   contractors = [],
   initialWorkerId,
+  initialFlow,
   serverStt,
 }: {
   workers: SimWorker[];
   weeks: SimWeek[];
   contractors?: SimContractor[];
   initialWorkerId?: string;
+  /** 'review' (from /worker/[id] after a helper resolved a disputed record): offer the review-result call. */
+  initialFlow?: 'review';
   serverStt: 'wispr' | 'sarvam' | null;
 }) {
   const router = useRouter();
@@ -363,7 +366,7 @@ export function CallSimulator({
     setConnecting(kind);
     setCallKind(kind);
     setCallTitle(title);
-    if (kind !== 'weekly') setProgress(null);
+    if (kind !== 'weekly' && kind !== 'review') setProgress(null);
     try {
       const r = await postJson<TurnResponse>('/api/call/start', input);
       setStartedAt(Date.now());
@@ -385,6 +388,15 @@ export function CallSimulator({
     const wk = weeks.find((w) => w.value === weekChoice);
     setCallPhone(selected?.phoneMasked ?? null);
     void startCall({ flow: 'weekly', workerId, weekStart: wk?.weekStart, channel: 'browser', direction: 'simulated' }, 'weekly', selected?.name ?? 'Worker');
+  };
+
+  const startReview = () => {
+    if (!workerId) {
+      setStartError('पहले मज़दूर चुनिए / Pick a worker first');
+      return;
+    }
+    setCallPhone(selected?.phoneMasked ?? null);
+    void startCall({ flow: 'review', workerId, channel: 'browser', direction: 'simulated', purpose: 'review' }, 'review', selected?.name ?? 'Worker');
   };
 
   const startMissedCall = () => {
@@ -684,6 +696,7 @@ export function CallSimulator({
             connecting={connecting}
             error={startError}
             onWeekly={startWeekly}
+            onReview={initialFlow === 'review' ? startReview : undefined}
             onMissed={startMissedCall}
             contractors={contractors}
             contractorKey={contractorKey}
@@ -875,7 +888,7 @@ export function CallSimulator({
                   )}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  {callWorker || (callKind === 'weekly' && selected) ? (
+                  {callWorker || ((callKind === 'weekly' || callKind === 'review') && selected) ? (
                     <Link href={`/worker/${(callWorker ?? selected)!.id}`} className="btn btn-secondary text-sm">
                       मज़दूर देखें / View worker
                     </Link>
@@ -924,6 +937,7 @@ function IdleScreen(props: {
   connecting: null | CallKind;
   error: string | null;
   onWeekly: () => void;
+  onReview?: () => void;
   onMissed: () => void;
   contractors: SimContractor[];
   contractorKey: string;
@@ -937,6 +951,21 @@ function IdleScreen(props: {
         <p className="text-2xl font-extrabold">हाजरी कॉल</p>
         <p className="text-sm text-stone-600">फ़ोन सिम्युलेटर / Phone simulator</p>
       </div>
+
+      {props.onReview && (
+        <div className="mt-5 space-y-2 rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 shadow-sm">
+          <h2 className="font-bold">
+            जाँच का नतीजा <span className="en">/ Review result</span>
+          </h2>
+          <p className="text-sm text-stone-700">
+            A helper resolved this worker’s disputed record. This short call tells him the result and, if he still has 90 days, reads the summary and gives his code.
+          </p>
+          <button type="button" onClick={props.onReview} disabled={!!connecting} className="btn btn-primary w-full" data-testid="start-review">
+            <PhoneIcon />
+            {connecting === 'review' ? 'कॉल लग रही है… / Calling…' : 'जाँच का नतीजा / Review result call'}
+          </button>
+        </div>
+      )}
 
       <form
         className="mt-5 space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"

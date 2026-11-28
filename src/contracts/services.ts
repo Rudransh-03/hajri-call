@@ -181,6 +181,9 @@ export interface ExtractApi {
 // POST /api/demo/fraud       { scenario: 'phone_cap' | 'voice_reuse' } → { flags: Flag[]; message: string }
 //                        all /api/demo/* return 404 unless DEMO_MODE=1
 // POST /api/call/:id/hangup → { ok: true, outcome }  (agent B) user hung up; nothing saved without a prior "haan" (E3)
+// POST /api/workers/:id/void-week  body { weekStart, note } → { ok: true, voided: number }   helper review: remove a wrong week (logged)
+// POST /api/flags/:id/resolve      body { note } → { ok: true, reviewCallScheduled: boolean } resolving record_disputed schedules a 'review' call
+// POST /api/call/start             also { flow: 'review', workerId } → the review-result call (simulator; Twilio dispatches due 'review' rows)
 // POST /api/csc/lookup   body { code } → { ok: true, code } · 404 { error: 'code galat ya purana hai' } · 429 after 10 tries/IP/10 min (agent C)
 // POST /api/declaration/:code/log  body { action: 'print' } → { ok: true }  (agent C; view/verify are logged by the pages)
 // Pages (agent C): /declaration/[code] (A4 print, §13), /csc (operator code entry), /verify/[code] (public QR summary, masked)

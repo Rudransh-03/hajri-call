@@ -11,6 +11,7 @@ import { parseSlot, parseState, parseVillage } from '../parse/place';
 import { parseWorkType } from '../parse/worktype';
 import { parseYesNo } from '../parse/yesno';
 import { fieldForStep } from '../steps';
+import { parseSpokenPhone } from '../phone-number';
 
 export type WhichWrong = 'days' | 'site' | 'contractor' | 'work_type';
 
@@ -105,6 +106,11 @@ export function extractRules(questionKey: string, text: string): Extraction {
     case 'slot': {
       const v = parseSlot(text);
       return { ...base, value: v, ambiguous: false, confidence: v.defaulted ? 0.4 : 0.8 };
+    }
+    case 'phone': {
+      // A 10-digit Indian mobile (digits, words, Devanagari, "double nau"); "nahi / pata nahi" → null.
+      const v = parseSpokenPhone(text);
+      return { ...base, value: v, ambiguous: false, confidence: v ? 0.9 : isDontKnow(text) ? 0.85 : 0 };
     }
     default:
       return { ...base, value: String(text ?? '').trim() || null, ambiguous: false, confidence: 0.5 };

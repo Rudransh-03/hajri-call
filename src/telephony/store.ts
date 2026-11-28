@@ -188,7 +188,7 @@ function closeCycle(row: ScheduleRow, result: 'logged' | 'empty', now: Date): vo
  */
 export function finishAttempt(row: ScheduleRow, answered: boolean, weekStart: ISODate | null, now: Date): void {
   const kind = callKindOf(row);
-  if (kind === 'callback' || kind === 'contractor') {
+  if (kind === 'callback' || kind === 'contractor' || kind === 'review') {
     setStatus(row.id, answered ? 'done' : 'no_answer');
     return;
   }
@@ -244,7 +244,7 @@ function sweepStale(now: Date): void {
 export interface CallTarget {
   phone: string;
   workerId: string | null;
-  flow: 'weekly' | 'onboarding' | 'contractor';
+  flow: 'weekly' | 'onboarding' | 'contractor' | 'review';
   purpose: CallPurpose;
   kind: CallKind;
   weekStart: ISODate | null;
@@ -319,6 +319,7 @@ function targetForWorker(row: ScheduleRow, workerId: string, phone: string, kind
     isEmpty: (ws) => !repo.hasEntriesForWeek(workerId, ws),
     attemptDue: new Date(row.due_at),
   });
+  if (kind === 'review') return { phone, workerId, flow: 'review', purpose: 'review', kind, weekStart };
   const purpose = (row.purpose === 'onboarding' ? 'weekly' : row.purpose) as CallPurpose;
   return { phone, workerId, flow: 'weekly', purpose, kind, weekStart };
 }

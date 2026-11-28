@@ -72,6 +72,18 @@ export function resolveSite(line: { siteId?: string; siteName?: string; siteName
     const cs = normSiteName(c.name_spoken);
     if ((wantLatin && cl === wantLatin) || (wantSpoken && cs === wantSpoken)) return c.id;
   }
+  // Another name for an existing site in the district ("Zoo ke paas wali site" → Bailey Road wali site).
+  const aliases = db
+    .prepare(
+      `SELECT a.site_id, a.alias_spoken, a.alias_latin FROM site_aliases a JOIN sites s ON s.id = a.site_id
+        WHERE (s.district IS NULL AND ? IS NULL) OR lower(s.district) = lower(?)`,
+    )
+    .all(w.district, w.district) as { site_id: string; alias_spoken: string; alias_latin: string | null }[];
+  for (const a of aliases) {
+    const al = normSiteName(a.alias_latin ?? a.alias_spoken);
+    const as = normSiteName(a.alias_spoken);
+    if ((wantLatin && al === wantLatin) || (wantSpoken && as === wantSpoken)) return a.site_id;
+  }
   const id = newId();
   db.prepare('INSERT INTO sites(id, name_spoken, name_latin, district, state) VALUES (?, ?, ?, ?, ?)').run(
     id,

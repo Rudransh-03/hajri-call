@@ -9,12 +9,12 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const Body = z.object({
-  flow: z.enum(['weekly', 'onboarding', 'merge', 'contractor']),
+  flow: z.enum(['weekly', 'onboarding', 'merge', 'contractor', 'review']),
   workerId: z.string().min(1).max(100).optional(),
   phone: z.string().min(3).max(32).optional(),
   channel: z.enum(['browser', 'phone']).optional(),
   direction: z.enum(['outbound', 'inbound', 'simulated']).optional(),
-  purpose: z.enum(['onboarding', 'weekly', 'retry', 'monthly', 'merge', 'contractor', 'coworker_vouch']).optional(),
+  purpose: z.enum(['onboarding', 'weekly', 'retry', 'monthly', 'merge', 'contractor', 'coworker_vouch', 'review']).optional(),
   weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   contractorId: z.string().min(1).max(100).optional(),
   siteId: z.string().min(1).max(100).optional(),

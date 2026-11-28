@@ -85,7 +85,8 @@ describe('engine: onboarding', () => {
   it('creates the worker at the end and links the call', async () => {
     let r = await engine.startCall({ flow: 'onboarding', phone: '9123456780' });
     expect(r.prompts.at(-1)?.key).toBe('consent');
-    for (const t of ['haan', 'nahi', 'Mohan Das', 'Shiv Das', 'tees', 'Bihta, Patna', 'Bihar', 'Ravivar shaam 7 baje', 'Bailey Road', 'haan', 'chunai']) {
+    // After the site, the contractor's number is asked once (§4.7/F8): he doesn't know it.
+    for (const t of ['haan', 'nahi', 'Mohan Das', 'Shiv Das', 'tees', 'Bihta, Patna', 'Bihar', 'Ravivar shaam 7 baje', 'Bailey Road', 'haan', 'pata nahi', 'chunai']) {
       r = await engine.handleTurn(r.callId, { text: t });
       expect(r.applied, t).toEqual([]);
     }
@@ -96,7 +97,7 @@ describe('engine: onboarding', () => {
     expect(r.worker?.name).toBe('Mohan Das');
     const call = repo.getCall(r.callId);
     expect(call?.workerId).toBe(r.worker?.id);
-    expect(call?.turns.length).toBe(12);
+    expect(call?.turns.length).toBe(13);
   });
 
   it('under-18 leaves no worker and no answers in the transcript (E17)', async () => {

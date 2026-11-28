@@ -10,7 +10,7 @@ import { isRamesh, workerDisplayName } from '@/components/labels';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Call simulator' };
 
-export default async function CallPage({ searchParams }: { searchParams: Promise<{ worker?: string | string[] }> }) {
+export default async function CallPage({ searchParams }: { searchParams: Promise<{ worker?: string | string[]; flow?: string | string[] }> }) {
   const sp = await searchParams;
   let workers: SimWorker[] = [];
   let loadError: string | null = null;
@@ -72,7 +72,14 @@ export default async function CallPage({ searchParams }: { searchParams: Promise
         </p>
       </header>
       {loadError && <p className="rounded-xl bg-red-50 p-3 font-semibold text-red-900">{loadError}</p>}
-      <CallSimulator workers={workers} weeks={weeks} contractors={contractors} initialWorkerId={initialWorkerId} serverStt={serverStt} />
+      <CallSimulator
+        workers={workers}
+        weeks={weeks}
+        contractors={contractors}
+        initialWorkerId={initialWorkerId}
+        initialFlow={sp.flow === 'review' && initialWorkerId ? 'review' : undefined}
+        serverStt={serverStt}
+      />
     </div>
   );
 }

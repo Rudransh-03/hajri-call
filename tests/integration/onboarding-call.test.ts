@@ -49,6 +49,8 @@ function onboardingAnswers(p: { name: string; father: string; age: number }): Re
     week_site: SUNIL.site,
     confirm_site: 'haan',
     week_contractor: SUNIL.contractor,
+    contractor_phone_ask: 'nau chaar teen ek shunya ek do teen chaar paanch', // Sharma's number, spoken in words (§4.7)
+    contractor_phone_confirm: 'haan',
     week_work_type: WORK_TYPE,
     onboard_readback: 'haan',
   };

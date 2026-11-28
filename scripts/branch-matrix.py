@@ -228,7 +228,7 @@ S('S01', 'known site confirmed → contractor taken from it', lambda i: weekly(i
   [('5', ['ask:week_site']), ('Bailey Road', ['ask:confirm_site']), ('haan', ['ask:week_more_sites'])])
 S('S02', 'known site rejected → treated as new site, asks contractor', lambda i: weekly(i, 'Ramesh Kumar'),
   [('5', ['ask:week_site']), ('Bailey Road', ['ask:confirm_site']), ('nahi', ['ask:week_contractor']),
-   ('Gupta', ['ask:week_more_sites'])])
+   ('Gupta', ['ask:contractor_phone_ask']), ('nahi', ['say:contractor_phone_skip', 'ask:week_more_sites'])])
 S('S03', 'new site, contractor unknown → asks munshi → unknown accepted', lambda i: weekly(i, 'Ramesh Kumar'),
   [('5', ['ask:week_site']), ('Rajendra Nagar wali site', ['ask:week_contractor']), ('pata nahi', ['ask:ask_munshi']),
    ('pata nahi', ['ask:week_more_sites'])])
@@ -236,13 +236,13 @@ S('S04', 'site answer unclear → re-asks site', lambda i: weekly(i, 'Ramesh Kum
   [('5', ['ask:week_site']), ({'silence': True}, ['live', 'ask:week_site'])])
 S('S05', 'two sites, days split 3+2 → read-back names both → saved', lambda i: weekly(i, 'Ramesh Kumar'),
   [('5 din', ['ask:week_site']), ('Bailey Road', ['ask:confirm_site']), ('haan', ['ask:week_more_sites']),
-   ('haan', ['ask:site_days']), ('3', ['ask:week_site']), ('Danapur naya flat', ['ask:confirm_site']), ('haan', ['ask:site_days']),
-   ('2', ['ask:week_is_construction']), ('haan', ['ask:week_work_type', 'say:about_site']),
+   ('haan', ['ask:site_days']), ('3', ['ask:week_site']), ('Danapur naya flat', ['ask:confirm_site']), ('haan', ['ask:contractor_phone_ask']),
+   ('pata nahi', ['ask:site_days']), ('2', ['ask:week_is_construction']), ('haan', ['ask:week_work_type', 'say:about_site']),
    ('chunai', ['ask:week_work_type', 'say:about_site']), ('plaster', ['ask:readback', 'text:danapur', 'text:bailey']), ('haan', ['eff:saveEntry'])])
 S('S06', 'two sites whose days don\'t add up → mismatch, re-asked', lambda i: weekly(i, 'Ramesh Kumar'),
   [('5 din', ['ask:week_site']), ('Bailey Road', ['ask:confirm_site']), ('haan', ['ask:week_more_sites']),
-   ('haan', ['ask:site_days']), ('3', ['ask:week_site']), ('Danapur naya flat', ['ask:confirm_site']), ('haan', ['ask:site_days']),
-   ('3', ['say:sites_mismatch', 'ask:week_site', 'noeff:saveEntry'])])
+   ('haan', ['ask:site_days']), ('3', ['ask:week_site']), ('Danapur naya flat', ['ask:confirm_site']), ('haan', ['ask:contractor_phone_ask']),
+   ('pata nahi', ['ask:site_days']), ('3', ['say:sites_mismatch', 'ask:week_site', 'noeff:saveEntry'])])
 
 # --- construction / work type
 S('C01', 'not construction → told it won\'t count, saved but not counted', lambda i: weekly(i, 'Ramesh Kumar'),
@@ -280,6 +280,13 @@ S('E04', 'fix this week down to 3 days → below 90 → no summary, goodbye', la
   HAPPY + [('haan', ['ask:eligible_confirm']), ('nahi', ['ask:eligible_which']), ('haan', ['ask:which_wrong']), ('din', ['ask:week_days']),
            ('3', ['ask:readback']), ('haan', ['eff:saveEntry', 'nosay:eligible', 'done:completed'])])
 
+# --- helper review of a disputed record (record_disputed → helper → review call)
+DISPUTE = HAPPY + [('haan', ['ask:eligible_confirm']), ('nahi', ['ask:eligible_which']), ('nahi', ['say:earlier_weeks_review', 'eff:flag'])]
+S('E05', 'older weeks disputed → helper resolves → review call → summary → haan → code', lambda i: weekly(i, 'Ramesh Kumar'), DISPUTE,
+  [('helper resolves + review call', lambda cid, ids: review_call(ids, void_current=False))])
+S('E06', 'helper removes a wrong week → below 90 → review call says progress, no code', lambda i: weekly(i, 'Ramesh Kumar'), DISPUTE,
+  [('helper voids week + resolves + review call', lambda cid, ids: review_call(ids, void_current=True))])
+
 # --- weeks
 S('K01', 'previous week can be logged', lambda i: weekly(i, 'Ramesh Kumar', weekStart='PREV'), [('5', ['ask:week_site'])])
 S('K02', 'a week 3 weeks back is refused', lambda i: weekly(i, 'Ramesh Kumar', weekStart='OLD'), [(None, ['err:400'])])
@@ -291,7 +298,9 @@ NEW = lambda phone: (lambda i: {'flow': 'onboarding', 'phone': phone})
 ONB = [('haan', ['ask:ask_prior']), ('nahi', ['ask:ask_name']), ('Vijay Kumar', ['ask:ask_father']), ('Ramdeo Prasad', ['ask:ask_age']),
        ('pachchis', ['ask:ask_village']), ('Maner, Patna', ['ask:ask_state']), ('Bihar', ['ask:ask_slot']), ('Ravivar shaam saat baje', ['ask:ask_current_site'])]
 S('O01', 'full sign-up → worker created', NEW('+919812300101'),
-  ONB + [('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:week_work_type']), ('chunai', ['ask:onboard_readback']), ('haan', ['eff:createWorker', 'done:completed'])])
+  ONB + [('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:contractor_phone_ask']), ('9431012345', ['ask:contractor_phone_confirm', 'text:9 4 3 1 0 1 2 3 4 5']),
+         ('haan', ['say:contractor_phone_saved', 'ask:week_work_type']), ('chunai', ['ask:onboard_readback']), ('haan', ['eff:createWorker', 'done:completed'])],
+  [('claim stored for the new worker', lambda cid, ids: claim_for_phone('+919812300101', '+919431012345'))])
 S('O02', 'consent "nahi" → do-not-call, nothing stored', NEW('+919812300102'), [('nahi', ['eff:doNotCall', 'done:declined', 'noeff:createWorker'])])
 S('O03', 'consent unclear → asked again', NEW('+919812300103'), [('kya bol rahe ho', ['ask:consent'])])
 S('O04', 'age 17 → refused, nothing stored', NEW('+919812300104'), ONB[:4] + [('satrah', ['say:under_18', 'noeff:createWorker'])])
@@ -299,7 +308,7 @@ S('O05', 'age 65 → told board registers up to 60, nothing stored', NEW('+91981
 S('O06', 'age unclear → repeat age', NEW('+919812300106'), ONB[:4] + [('pata nahi', ['ask:repeat_age'])])
 S('O07', '4th worker on a phone → blocked + flag, before personal questions', NEW('LALAN'), [('haan', ['say:phone_full', 'eff:flag', 'noeff:createWorker'])])
 S('O08', 'sign-up read-back "nahi" → questions again from the name', NEW('+919812300108'),
-  ONB + [('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:week_work_type']), ('chunai', ['ask:onboard_readback']), ('nahi', ['ask:ask_name', 'noeff:createWorker'])])
+  ONB + [('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:contractor_phone_ask']), ('nahi', ['ask:week_work_type']), ('chunai', ['ask:onboard_readback']), ('nahi', ['ask:ask_name', 'noeff:createWorker'])])
 S('O09', 'call time unclear → default Sunday 7 PM, told so', NEW('+919812300109'), ONB[:7] + [('jab marzi', ['ask:ask_current_site', 'text:ravivar'])])
 S('O10', 'state unclear → re-asked', NEW('+919812300110'), ONB[:6] + [('pata nahi', ['ask:repeat_state'])])
 S('O11', 'no current site → skips site, still created', NEW('+919812300111'), ONB + [('abhi koi site nahi', ['live'])])
@@ -310,7 +319,37 @@ S('O13', 'silence twice during sign-up → ends, nothing stored', NEW('+91981230
 S('O14', 'sign-up fully in Devanagari (as Chrome returns speech)', NEW('+919812300114'),
   [('हां', ['ask:ask_prior']), ('नहीं', ['ask:ask_name']), ('संजय यादव', ['ask:ask_father']), ('रामनाथ यादव', ['ask:ask_age']), ('28 साल', ['ask:ask_village']),
    ('दानापुर पटना', ['ask:ask_state', 'text:patna']), ('बिहार', ['ask:ask_slot']), ('रविवार शाम 7 बजे', ['ask:ask_current_site']),
-   ('बेली रोड वाली साइट', ['ask:confirm_site']), ('हां', ['ask:week_work_type']), ('चुनाई', ['ask:onboard_readback']), ('हां', ['eff:createWorker'])])
+   ('बेली रोड वाली साइट', ['ask:confirm_site']), ('हां', ['ask:contractor_phone_ask']), ('नौ चार तीन एक शून्य एक दो तीन चार पांच', ['ask:contractor_phone_confirm']),
+   ('हां', ['ask:week_work_type']), ('चुनाई', ['ask:onboard_readback']), ('हां', ['eff:createWorker'])])
+
+# --- contractor phone (§4.7/F8), keyless browser path
+S('P01', 'new contractor → number asked once → digits read back → haan → stored as a claim', lambda i: weekly(i, 'Sunita Devi'),
+  [('4 din', ['ask:week_site']), ('Rajendra Nagar wali site', ['ask:week_contractor']), ('Gupta', ['ask:contractor_phone_ask', 'text:gupta']),
+   ('98765 43210', ['ask:contractor_phone_confirm', 'text:9 8 7 6 5 4 3 2 1 0']), ('haan', ['say:contractor_phone_saved', 'ask:week_more_sites']),
+   ('nahi', ['ask:week_is_construction']), ('haan', ['ask:week_work_type']), ('plaster', ['ask:readback']), ('haan', ['eff:saveEntry'])],
+  [('claim stored', lambda cid, ids: claim_for_worker(ids['W']['Sunita Devi'], '+919876543210'))])
+S('P02', 'number in words → read back; "nahi" at read-back → asked again → "pata nahi" → skipped, remembered', lambda i: weekly(i, 'Manoj Rai'),
+  [('5 din', ['ask:week_site']), ('Anisabad naya mall', ['ask:week_contractor']), ('Verma', ['ask:contractor_phone_ask']),
+   ('nau aath saat chhe paanch chaar teen do ek shunya', ['ask:contractor_phone_confirm', 'text:9 8 7 6 5 4 3 2 1 0']),
+   ('nahi', ['ask:contractor_phone_retry']), ('pata nahi', ['say:contractor_phone_skip', 'ask:week_more_sites']),
+   ('nahi', ['ask:week_is_construction']), ('haan', ['ask:week_work_type']), ('tiles', ['ask:readback']), ('haan', ['eff:saveEntry'])],
+  [('not asked again next call', lambda cid, ids: not_asked_again(ids['W']['Manoj Rai'], ['3 din', 'Anisabad naya mall']))])
+S('P03', 'rubbish instead of a number twice → skipped for now, call goes on', lambda i: weekly(i, 'Rajesh Mahto'),
+  [('2 din', ['ask:week_site']), ('Boring Road wala mall', ['ask:week_contractor']), ('Mishra', ['ask:contractor_phone_ask']),
+   ('asdf qwerty', ['ask:contractor_phone_retry']), ('baad mein dekhenge', ['say:contractor_phone_later', 'ask:week_more_sites'])])
+
+# --- same site, different description (aliases) + helper merge
+S('A01', '"Zoo ke paas wali site" + Sharma → "Kya yeh Sharma thekedar ki Bailey Road wali site hai?" → haan → alias; co-worker confirmed',
+  lambda i: weekly(i, 'Ramesh Kumar'),
+  [('6 din', ['ask:week_site']), ('Zoo ke paas wali site', ['ask:week_contractor']), ('Sharma ji', ['ask:confirm_alias_site', 'text:bailey road']),
+   ('haan', ['ask:week_more_sites']), ('nahi', ['ask:week_is_construction']), ('haan', ['ask:week_work_type']), ('chunai', ['ask:readback', 'text:bailey road']),
+   ('haan', ['eff:saveEntry'])],
+  [('co-worker confirmed at Bailey Road', lambda cid, ids: coworker_level(ids['W']['Ramesh Kumar'])),
+   ('next worker\'s "zoo ke paas wali site" matches the alias directly', lambda cid, ids: alias_direct(ids['W']['Suresh Paswan']))])
+S('A02', 'alias question "nahi" → stays a new site (not merged by mistake)', lambda i: weekly(i, 'Ali Hussain'),
+  [('4 din', ['ask:week_site']), ('Gandhi Maidan ke paas', ['ask:week_contractor']), ('Sharma', ['ask:confirm_alias_site']), ('nahi', ['ask:week_more_sites'])])
+S('A03', 'helper merges a duplicate site on the dashboard API → entries move, old name becomes an alias', lambda i: weekly(i, 'Ramesh Kumar'),
+  [(None, ['ask:week_days'])], [('merge', lambda cid, ids: merge_check(ids))])
 
 # --- number change (merge)
 S('M01', 'Ramesh from a new number, identity + last site match → linked, keeps 84 days', NEW('+919812300201'),
@@ -327,13 +366,100 @@ S('M03', 'nobody matches → continues as new sign-up', NEW('+919812300203'),
 CON = lambda i: {'flow': 'contractor', 'contractorId': i['C']['Sharma'], 'siteId': i['S']['Bailey Road wali site'], 'weekStart': 'PREV'}
 S('T01', 'contractor says haan → names confirmed', CON, [(None, ['ask:contractor_batch']), ('haan', ['eff:contractorAnswer', 'done:completed'])])
 S('T02', 'contractor names one wrong worker → that one disputed, rest confirmed', CON, [(None, ['ask:contractor_batch']), ('Suresh galat hai', ['eff:contractorAnswer'])])
-S('T03', 'contractor says nahi → asks whose name → noted', CON, [(None, ['ask:contractor_batch']), ('nahi', ['ask:contractor_which']), ('Ali', ['eff:contractorAnswer'])])
+S('T03', 'contractor says nahi → asks whose name → noted', CON, [(None, ['ask:contractor_batch']), ('nahi', ['ask:contractor_which']), ('Suresh', ['eff:contractorAnswer'])])  # only Suresh is in last week's batch
 S('T04', 'angry contractor → apology + never called again', CON, [(None, ['ask:contractor_batch']), ('bakwas band karo, phone mat karna', ['eff:doNotCall'])])
 S('T05', 'contractor silent twice → nothing changes', CON, [(None, ['ask:contractor_batch']), ({'silence': True}, ['live']), ({'silence': True}, ['noeff:contractorAnswer'])])
+S('T06', 'contractor answers only "hmm" → asked again, nothing confirmed', CON,
+  [(None, ['ask:contractor_batch']), ('hmm', ['live', 'noeff:contractorAnswer'])])
 
 # --- phone keypad
 S('D01', 'keypad: 6 for days, 1 = haan', lambda i: weekly(i, 'Ramesh Kumar', channel='phone'),
   [({'dtmf': '6'}, ['ask:week_site']), ('Bailey Road', ['ask:confirm_site']), ({'dtmf': '1'}, ['ask:week_more_sites']), ({'dtmf': '2'}, ['ask:week_is_construction'])])
+
+
+def review_call(ids, void_current):
+    ramesh = ids['W']['Ramesh Kumar']
+    flags = db("SELECT id FROM flags WHERE type='record_disputed' AND resolved_at IS NULL")
+    if not flags:
+        return False, 'no open record_disputed flag'
+    if void_current:
+        st, r0 = http('POST', '/api/call/start', {'flow': 'weekly', 'workerId': ramesh})
+        st, v = http('POST', f'/api/workers/{ramesh}/void-week', {'weekStart': r0['weekStart'], 'note': 'Worker says he was at home that week'})
+        http('POST', f"/api/call/{r0['callId']}/hangup", {})
+        if st != 200 or v.get('voided') != 1:
+            return False, f'void-week failed: {st} {v}'
+    st, res = http('POST', f"/api/flags/{flags[0]['id']}/resolve", {'note': 'Phoned the worker and checked the record'})
+    if st != 200 or not res.get('reviewCallScheduled'):
+        return False, f'resolve failed: {st} {res}'
+    st, r = http('POST', '/api/call/start', {'flow': 'review', 'workerId': ramesh})
+    keys = [p['key'] for p in r.get('prompts', [])]
+    if void_current:
+        ok = keys == ['review_done', 'progress', 'goodbye'] and r.get('done') and '84' in r['prompts'][1]['text']
+        return ok, f'review call: {keys} done={r.get("done")} "{r["prompts"][1]["text"] if len(keys) > 1 else ""}"'
+    if keys[-1:] != ['eligible_confirm'] or 'eligible_summary' not in keys or keys[0] != 'review_done':
+        return False, f'review call start: {keys}'
+    st, r2 = http('POST', '/api/turn', {'callId': r['callId'], 'text': 'haan', 'stt': 'typed'})
+    k2 = [p['key'] for p in r2.get('prompts', [])]
+    code = next((a.get('data', {}).get('code') for a in r2.get('applied', []) if a['type'] == 'generateDeclaration' and a['ok']), None)
+    return ('code_read' in k2 and bool(code)), f'review call: {keys} → haan → {k2} code={code}'
+
+
+def claim_for_phone(worker_phone, contractor_phone):
+    rows = db(f"SELECT cl.phone FROM contractor_phone_claims cl JOIN phones p ON p.worker_id = cl.worker_id WHERE p.number = '{worker_phone}'")
+    return any(r['phone'] == contractor_phone for r in rows), f'claims for {worker_phone}: {rows}'
+
+
+def claim_for_worker(worker_id, contractor_phone):
+    rows = db(f"SELECT phone FROM contractor_phone_claims WHERE worker_id = '{worker_id}'")
+    return any(r['phone'] == contractor_phone for r in rows), f'claims: {rows}'
+
+
+def not_asked_again(worker_id, answers):
+    st, r = http('POST', '/api/call/start', {'flow': 'weekly', 'workerId': worker_id})
+    cid = r['callId']
+    for a in answers:
+        st, r = http('POST', '/api/turn', {'callId': cid, 'text': a, 'stt': 'typed'})
+    keys = [p['key'] for p in r.get('prompts', [])]
+    if keys and keys[-1] == 'confirm_site':
+        st, r = http('POST', '/api/turn', {'callId': cid, 'text': 'haan', 'stt': 'typed'})
+        keys = [p['key'] for p in r.get('prompts', [])]
+    http('POST', f'/api/call/{cid}/hangup', {})
+    return 'contractor_phone_ask' not in keys, f'second call: {keys}'
+
+
+def coworker_level(worker_id):
+    rows = db(f"SELECT e.level, s.name_latin FROM entries e JOIN sites s ON s.id = e.site_id WHERE e.worker_id = '{worker_id}' AND e.status = 'saved' ORDER BY e.created_at DESC LIMIT 1")
+    return bool(rows) and rows[0]['level'] == 'coworker_confirmed' and rows[0]['name_latin'] == 'Bailey Road wali site', f'latest entry: {rows}'
+
+
+def alias_direct(worker_id):
+    st, r = http('POST', '/api/call/start', {'flow': 'weekly', 'workerId': worker_id})
+    cid = r['callId']
+    for a in ['5 din', 'zoo ke paas wali site']:
+        st, r = http('POST', '/api/turn', {'callId': cid, 'text': a, 'stt': 'typed'})
+    http('POST', f'/api/call/{cid}/hangup', {})
+    keys = [p['key'] for p in r.get('prompts', [])]
+    text = r['prompts'][-1]['text'] if r.get('prompts') else ''
+    return keys[-1:] == ['confirm_site'] and 'Bailey Road' in text, f'{keys} "{text}"'
+
+
+def merge_check(ids):
+    sites = db("SELECT id, name_latin FROM sites")
+    bailey = next(x['id'] for x in sites if x['name_latin'] == 'Bailey Road wali site')
+    # A worker logs the same place under a new name with a new contractor: a duplicate site appears.
+    st, r = http('POST', '/api/call/start', {'flow': 'weekly', 'workerId': ids['W']['Rajesh Mahto']})
+    cid = r['callId']
+    for a in ['3 din', 'Rajapur pul ke paas', 'Pandey', 'nahi', 'nahi', 'haan', 'chunai', 'haan']:
+        st, r = http('POST', '/api/turn', {'callId': cid, 'text': a, 'stt': 'typed'})
+    dup = next((x['id'] for x in db("SELECT id, name_latin FROM sites") if 'rajapur' in (x['name_latin'] or '').lower()), None)
+    if not dup:
+        return False, 'duplicate site was not created'
+    st, m = http('POST', '/api/sites/merge', {'fromSiteId': dup, 'intoSiteId': bailey, 'note': 'Same place: Rajapur pul is next to the Bailey Road site'})
+    moved = db(f"SELECT COUNT(*) AS n FROM entries WHERE site_id = '{dup}'")[0]['n']
+    alias = db(f"SELECT alias_spoken FROM site_aliases WHERE site_id = '{bailey}'")
+    gone = not db(f"SELECT 1 AS x FROM sites WHERE id = '{dup}'")
+    ok = st == 200 and m.get('movedEntries', 0) >= 1 and moved == 0 and gone and any('rajapur' in a['alias_spoken'].lower() for a in alias)
+    return ok, f'merge → {st} {m}; left on old site={moved}; aliases={alias}'
 
 
 def second_call_same_week(ids):

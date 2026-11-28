@@ -15,6 +15,8 @@ import { DeclarationError, generate } from './declaration';
 import { raiseFlag } from './flags';
 import { evaluate, PHONE_CAP } from './fraud';
 import { asWorkType, resolveContractor, resolveSite, workerPlace } from './resolve';
+import { addSiteAlias, recordContractorPhone, recordPhoneDeclined } from './sites';
+import { latinName } from '@/voice/parse/names';
 import { recompute, recomputeContractorTrust } from './trust';
 import { isLoggableWeek, shortLabel } from './week';
 import { codeSmsBody, sendSms, smsConfigured } from '@/telephony/sms';
@@ -37,6 +39,23 @@ function plural(n: number, word: string): string {
 
 // ───────────────────────── saveEntry ─────────────────────────
 
+function latinOrNull(s: string): string | null {
+  const l = latinName(s);
+  return l && l !== s ? l : null;
+}
+
+/** §4.7/F8: numbers workers gave for contractors (or "don't know", so they're never asked again). */
+function applyPhoneClaims(workerId: string, claims: { contractorId: string; phone?: string; declined?: boolean }[]): void {
+  for (const c of claims) {
+    try {
+      if (c.phone) recordContractorPhone(workerId, c.contractorId, c.phone, 'call');
+      else if (c.declined) recordPhoneDeclined(workerId, c.contractorId);
+    } catch (err) {
+      log.warn('contractor.phone_claim_failed', { workerId, contractorId: c.contractorId, error: String(err) });
+    }
+  }
+}
+
 export function saveEntry(e: SaveEntry): EffectResult {
   const db = getDb();
   const at = now();
@@ -54,6 +73,7 @@ export function saveEntry(e: SaveEntry): EffectResult {
 
   const entryIds: string[] = [];
   const affected = new Set<string>();
+  const phoneClaims: { contractorId: string; phone?: string; declined?: boolean }[] = [];
   db.transaction(() => {
     const old = db
       .prepare(`SELECT DISTINCT site_id AS s FROM entries WHERE worker_id = ? AND week_start = ? AND status = 'saved' AND site_id IS NOT NULL`)
@@ -72,6 +92,9 @@ export function saveEntry(e: SaveEntry): EffectResult {
     for (const l of lines) {
       const siteId = resolveSite(l, place);
       const contractorId = siteId || l.contractorId ? resolveContractor(l, siteId, e.workerId) : null;
+      if (siteId && l.siteAlias) addSiteAlias(siteId, l.siteAlias, latinOrNull(l.siteAlias), `worker:${e.workerId}`);
+      if (contractorId && l.contractorPhone) phoneClaims.push({ contractorId, phone: l.contractorPhone });
+      else if (contractorId && l.contractorPhoneDeclined) phoneClaims.push({ contractorId, declined: true });
       const id = newId();
       insert.run(
         id,
@@ -98,6 +121,7 @@ export function saveEntry(e: SaveEntry): EffectResult {
     for (const s of affected) recompute(s, e.weekStart);
   })();
 
+  applyPhoneClaims(e.workerId, phoneClaims);
   try {
     evaluate(e.workerId);
   } catch (err) {
@@ -160,6 +184,7 @@ export function createWorker(e: CreateWorker): EffectResult {
 
   const id = newId();
   const at = now().toISOString();
+  const onboardClaims: { contractorId: string; phone?: string; declined?: boolean }[] = [];
   db.transaction(() => {
     db.prepare(
       `INSERT INTO workers(id, name_spoken, name_latin, father_name_spoken, age, village, district, home_state, work_state,
@@ -187,10 +212,13 @@ export function createWorker(e: CreateWorker): EffectResult {
       const place = workerPlace(id)!;
       const siteId = resolveSite(w.currentSite, place);
       const contractorId = resolveContractor(
-        { contractorName: w.currentSite.contractorName, contractorNameLatin: w.currentSite.contractorNameLatin },
+        { contractorId: w.currentSite.contractorId, contractorName: w.currentSite.contractorName, contractorNameLatin: w.currentSite.contractorNameLatin },
         siteId,
         id,
       );
+      if (siteId && w.currentSite.siteAlias) addSiteAlias(siteId, w.currentSite.siteAlias, latinOrNull(w.currentSite.siteAlias), `worker:${id}`);
+      if (contractorId && w.currentSite.contractorPhone) onboardClaims.push({ contractorId, phone: w.currentSite.contractorPhone });
+      else if (contractorId && w.currentSite.contractorPhoneDeclined) onboardClaims.push({ contractorId, declined: true });
       db.prepare('UPDATE workers SET current_site_id = ?, current_contractor_id = ?, current_work_type = ? WHERE id = ?').run(
         siteId,
         contractorId,
@@ -202,6 +230,7 @@ export function createWorker(e: CreateWorker): EffectResult {
       db.prepare('UPDATE calls SET worker_id = ?, phone = COALESCE(phone, ?) WHERE id = ?').run(id, phone, e.callId);
     }
   })();
+  applyPhoneClaims(id, onboardClaims);
   try {
     evaluate(id);
   } catch (err) {

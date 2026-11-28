@@ -6,6 +6,8 @@ import { repo } from '@/db/repo';
 import { Chip, SeverityBadge } from '@/components/badges';
 import { FLAG_LABEL, GOAL_DAYS, OUTCOME_LABEL, fmtDate, fmtDateTime, stateName, workerDisplayName } from '@/components/labels';
 import { LevelMix, ProgressBar } from '@/components/ProgressBar';
+import { MergeSite } from '@/components/dashboard/MergeSite';
+import { aliasesOf } from '@/domain/sites';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Dashboard' };
@@ -35,6 +37,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     flags = repo.listFlags({ open: true });
   } catch (e) {
     error = `Could not read the database: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  let siteAliases = new Map<string, { spoken: string; latin: string | null }[]>();
+  try {
+    siteAliases = aliasesOf(sites.map((x) => x.id));
+  } catch {
+    /* no alias table on a very old DB */
   }
   const names = new Map(all.map((s) => [s.worker.id, workerDisplayName(s.worker)]));
   const siteNames = new Map(sites.map((s) => [s.id, s.nameLatin || s.nameSpoken]));
@@ -170,6 +178,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                         {[s.district, stateName(s.state).en].filter(Boolean).join(', ')}
                         {s.firstSeenWeek ? ` · since ${fmtDate(s.firstSeenWeek, true)}` : ''}
                       </span>
+                      {(siteAliases.get(s.id) ?? []).length > 0 && (
+                        <span className="block text-xs text-stone-600" data-testid={`site-aliases-${s.id}`}>
+                          दूसरे नाम / Also called: {(siteAliases.get(s.id) ?? []).map((a) => a.latin || a.spoken).join(' · ')}
+                        </span>
+                      )}
+                      <MergeSite
+                        siteId={s.id}
+                        siteName={s.nameLatin || s.nameSpoken}
+                        others={sites.filter((o) => o.id !== s.id && o.district === s.district).map((o) => ({ id: o.id, name: o.nameLatin || o.nameSpoken }))}
+                      />
                     </td>
                     <td className="px-4 py-3">{s.contractorNames.length ? s.contractorNames.join(', ') : <span className="text-stone-400">—</span>}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{s.distinctWorkers}</td>

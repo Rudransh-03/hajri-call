@@ -52,6 +52,7 @@ export const PURPOSE_LABEL: Record<CallPurpose, Bi> = {
   merge: { hi: 'नया नंबर', en: 'Number change' },
   contractor: { hi: 'ठेकेदार', en: 'Contractor' },
   coworker_vouch: { hi: 'साथी पुष्टि', en: 'Co-worker vouch' },
+  review: { hi: 'जाँच का नतीजा', en: 'Review result' },
 };
 
 export const FLAG_LABEL: Record<FlagType, Bi & { code?: string }> = {

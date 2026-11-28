@@ -4,7 +4,7 @@
  */
 import type { Expect } from '@/contracts';
 
-export type Field = 'days' | 'yesno' | 'site' | 'contractor' | 'work_type' | 'which_wrong' | 'name' | 'age' | 'village' | 'state' | 'slot' | 'none';
+export type Field = 'days' | 'yesno' | 'site' | 'contractor' | 'work_type' | 'which_wrong' | 'name' | 'age' | 'village' | 'state' | 'slot' | 'phone' | 'none';
 
 export const STEP_FIELD: Record<string, Field> = {
   // weekly
@@ -41,6 +41,9 @@ export const STEP_FIELD: Record<string, Field> = {
   ask_prior: 'yesno',
   merge_last_site: 'site',
   contractor_consent: 'yesno',
+  contractor_phone: 'phone',
+  contractor_phone_confirm: 'yesno',
+  confirm_alias_site: 'yesno',
   contractor_batch: 'yesno',
   contractor_which: 'name',
 };

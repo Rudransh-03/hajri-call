@@ -79,7 +79,7 @@ export function renderTurn(base: string, resp: TurnResponse): string {
 
 // ───────────────────────── voice: call answered ─────────────────────────
 
-const PURPOSES: CallPurpose[] = ['onboarding', 'weekly', 'retry', 'monthly', 'merge', 'contractor', 'coworker_vouch'];
+const PURPOSES: CallPurpose[] = ['onboarding', 'weekly', 'retry', 'monthly', 'merge', 'contractor', 'coworker_vouch', 'review'];
 function asPurpose(v: string | null, fallback: CallPurpose): CallPurpose {
   return v && (PURPOSES as string[]).includes(v) ? (v as CallPurpose) : fallback;
 }
@@ -121,6 +121,8 @@ export async function handleVoice(req: Request, form: Form): Promise<string> {
     });
   } else if (flow === 'onboarding' || !workerId) {
     resp = await engine.startCall({ flow: 'onboarding', phone, channel: 'phone', direction, purpose: 'onboarding' });
+  } else if (flow === 'review') {
+    resp = await engine.startCall({ flow: 'review', workerId, phone, channel: 'phone', direction, purpose: 'review' });
   } else {
     resp = await engine.startCall({
       flow: 'weekly',

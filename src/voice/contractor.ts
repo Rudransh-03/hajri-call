@@ -138,7 +138,9 @@ export function contractorStep(s: SessionState, input: TurnInput, ctx: DialogCon
     return next(s, ctx, [P('contractor_noted')], [answer(s, ctx, ids.filter((id) => !named.includes(id)), named)]);
   }
   if (ALL_WRONG.test(lat)) return next(s, ctx, [P('contractor_noted')], [answer(s, ctx, [], ids)]);
-  const yn = parseYesNo(text).value;
+  const ynp = parseYesNo(text);
+  // A bare "hmm" / "ji" or a low-confidence yes must not confirm a whole batch of names: ask again.
+  const yn = ynp.value === true && (ynp.weak || ynp.confidence < 0.6) ? null : ynp.value;
   if (yn === true) return next(s, ctx, [], [answer(s, ctx, ids, [])]);
   if (yn === false && s.step === 'contractor_batch') {
     s.step = 'contractor_which';

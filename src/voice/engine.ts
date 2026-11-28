@@ -18,6 +18,7 @@ import type {
 } from '@/contracts';
 import { repo } from '@/db/repo';
 import { applyEffects } from '@/domain/effects';
+import { contractorPhoneKnown, withAliases } from '@/domain/sites';
 import { week } from '@/domain/week';
 import { clock } from '@/lib/clock';
 import { log } from '@/lib/logger';
@@ -47,7 +48,8 @@ function buildContext(
   const worker = s.workerId ? repo.getWorker(s.workerId) : null;
   const draft = (s.draft ?? {}) as Draft;
   const weekly = s.flow === 'weekly' && !!worker;
-  const knownSites = worker ? repo.knownSitesForWorker(worker.id) : [];
+  const review = s.flow === 'review' && !!worker;
+  const knownSites = worker ? withAliases(repo.knownSitesForWorker(worker.id)) : [];
   const district = worker?.district ?? ((s.draft as Draft | undefined)?.district || null);
   const districtSites = district ? repo.sitesInDistrict(district, worker?.id) : [];
   const own = new Set(knownSites.map((k) => k.siteId));
@@ -57,11 +59,13 @@ function buildContext(
       ? { id: worker.id, nameSpoken: worker.nameSpoken, nameLatin: worker.nameLatin, district: worker.district, workState: worker.workState, age: worker.age }
       : null,
     knownSites,
-    districtSites: districtSites.filter((k) => !own.has(k.siteId)),
+    districtSites: withAliases(districtSites.filter((k) => !own.has(k.siteId))),
     countedDaysExcludingWeek: worker ? repo.getProgress(worker.id, { excludeWeek: s.weekStart }).countedDays : 0,
     allowedWeeks: week.allowedWeeks(now),
     phoneActiveWorkers: s.phone ? repo.countActiveWorkersOnPhone(s.phone) : 0,
-    latestDeclaration: weekly ? repo.latestDeclaration(worker!.id) : null,
+    latestDeclaration: weekly || review ? repo.latestDeclaration(worker!.id) : null,
+    ...(review ? { countedDaysTotal: repo.getProgress(worker!.id).countedDays } : {}),
+    contractorPhoneKnown: worker ? contractorPhoneKnown(worker.id) : [],
     askContractorConsent: weekly ? repo.contractorConsentTarget(worker!.id) : null,
     mergeCandidates:
       s.flow && isOnboardingFlow(s.flow) && draft.merge && draft.name && draft.father && draft.village
@@ -168,8 +172,8 @@ async function startCall(input: StartCallInput): Promise<TurnResponse> {
     phone = p;
   }
   let contractor: EngineSession['contractor'];
-  if (input.flow === 'weekly') {
-    if (!input.workerId) throw new BadRequestError('worker_required', 'workerId is required for a weekly call');
+  if (input.flow === 'weekly' || input.flow === 'review') {
+    if (!input.workerId) throw new BadRequestError('worker_required', `workerId is required for a ${input.flow} call`);
     const w = repo.getWorker(input.workerId);
     if (!w || w.status === 'deleted') throw new NotFoundError('worker_not_found', `No worker ${input.workerId}`);
     workerId = w.id;

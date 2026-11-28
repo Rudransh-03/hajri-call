@@ -84,10 +84,17 @@ export interface WeekLine {
   contractorUnknown: boolean;
   days: number;
   workType: WorkType;
+  /** §4.7/F8: the contractor's (or munshi's) number as this worker gave it, '+91…'; stored as a phone claim. */
+  contractorPhone?: string;
+  /** The worker said he doesn't know / won't give the number: never ask him about this contractor again. */
+  contractorPhoneDeclined?: boolean;
+  /** The worker's own description of a site he confirmed is an existing site: saved as an alias of that site. */
+  siteAlias?: string;
 }
 
 /** 'merge' = §4.5 number change (can also be entered as a branch of onboarding); 'contractor' = §4.7 batch call. */
-export type Flow = 'weekly' | 'onboarding' | 'merge' | 'contractor';
+/** 'review' = after a helper resolved a disputed record: tell the result, then the 90-day summary if eligible. */
+export type Flow = 'weekly' | 'onboarding' | 'merge' | 'contractor' | 'review';
 
 /**
  * Persisted between turns (calls.session_json). Treat as OPAQUE outside agent B, except the
@@ -131,6 +138,10 @@ export interface DialogContext {
   /** §4.7: set when the worker's current contractor has a trusted phone and the worker was never asked; the
    *  weekly flow then asks "Kya hum Sharma ji se aapke din confirm kar sakte hain?" once, after the save. */
   askContractorConsent?: { contractorId: string; contractorName: string } | null;
+  /** Review calls: the worker's full counted days (no week is excluded, nothing is logged on this call). */
+  countedDaysTotal?: number;
+  /** Contractor ids this worker already gave a number for, or declined to: don't ask again (§4.7, F8). */
+  contractorPhoneKnown?: string[];
 }
 
 /** §4.5 merge-on-new-number candidate. */
@@ -173,7 +184,18 @@ export interface NewWorker {
   preferredTime: string;
   referralSource: string | null;
   consentAt: ISODateTime;
-  currentSite?: { siteName: string; siteNameLatin: string; contractorName?: string; contractorNameLatin?: string; workType?: WorkType };
+  currentSite?: {
+    siteId?: string;
+    siteName: string;
+    siteNameLatin: string;
+    contractorId?: string;
+    contractorName?: string;
+    contractorNameLatin?: string;
+    workType?: WorkType;
+    contractorPhone?: string;
+    contractorPhoneDeclined?: boolean;
+    siteAlias?: string;
+  };
 }
 
 /** Side effects the dialog asks for. Applied in order by `applyEffects` (agent A). */
@@ -245,6 +267,7 @@ export interface StartCallInput {
   direction?: CallDirection; // default 'simulated'
   purpose?: CallPurpose; // default = flow
   weekStart?: ISODate; // default current week; must be current or previous (§5)
+  // workerId is also required for 'review'
   contractorId?: string; // required for 'contractor'
   siteId?: string; // required for 'contractor'
 }

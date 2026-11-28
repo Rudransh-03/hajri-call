@@ -48,6 +48,7 @@ import { WORK_TYPE_LABELS } from './parse/worktype';
 import { parseYesNo } from './parse/yesno';
 import { DAY_NAMES, prompt as P, spokenTime } from './prompts.hi';
 import { expectsFor, fieldForStep } from './steps';
+import { parseSpokenPhone, spellPhone } from './phone-number';
 
 export const TARGET_DAYS = 90;
 export const PHONE_CAP = 3;
@@ -66,6 +67,19 @@ interface LineDraft {
   contractorUnknown?: boolean;
   days?: number;
   workType?: WorkType;
+  contractorPhone?: string; // §4.7/F8 number the worker gave for this contractor
+  contractorPhoneDeclined?: boolean;
+  siteAlias?: string; // his own description of a site he confirmed is an existing one
+}
+
+/** "Kya yeh Sharma thekedar ki Bailey Road wali site hai?": an unmatched site description + a known contractor. */
+interface AliasCandidate {
+  siteId: string;
+  siteName: string;
+  siteNameLatin: string;
+  contractorId: string;
+  contractorName: string | null;
+  contractorNameLatin: string | null;
 }
 
 interface PendingMatch {
@@ -111,9 +125,20 @@ export interface Draft {
   consentAsked?: boolean; // §4.7 contractor-consent question asked in this call
   consentFor?: { contractorId: string; contractorName: string };
   pendingTotal?: number; // counted total, held while the consent question is asked
+  // contractor phone (§4.7/F8) + site aliases
+  phoneAsked?: string[]; // contractor keys already asked about on this call
+  phoneTries?: number;
+  phoneCandidate?: string;
+  rejectedSiteIds?: string[]; // sites he said "nahi" to on this call (never offered again)
+  aliasCand?: AliasCandidate;
 }
 
 /** Onboarding-like flows: plain onboarding, and the §4.5 merge branch (which falls back to onboarding). */
+/** Calls to a known worker about his own record: the weekly call and the review-result call. */
+function workerFlow(s: SessionState): boolean {
+  return s.flow === 'weekly' || s.flow === 'review';
+}
+
 function onb(s: SessionState): boolean {
   return s.flow === 'onboarding' || s.flow === 'merge';
 }
@@ -268,6 +293,18 @@ function questionFor(s: SessionState, ctx: DialogContext): PromptOut[] {
       return [onboardReadback(d)];
     case 'contractor_consent':
       return [P('contractor_consent', { contractor: d.consentFor?.contractorName ?? '' })];
+    case 'contractor_phone': {
+      const c = contractorTexts(cur(s));
+      return [P('contractor_phone_ask', { contractor: c.text }, { contractor: c.deva })];
+    }
+    case 'contractor_phone_confirm':
+      return [P('contractor_phone_confirm', { number: spellPhone(d.phoneCandidate ?? '') })];
+    case 'confirm_alias_site': {
+      const a = d.aliasCand;
+      if (!a) return [P('week_site')];
+      const ct = a.contractorNameLatin || a.contractorName || '';
+      return [P('confirm_alias_site', { contractor: ct, site: a.siteNameLatin || a.siteName }, { contractor: a.contractorName || ct, site: a.siteName || a.siteNameLatin })];
+    }
     default:
       return [P(s.step)];
   }
@@ -286,7 +323,7 @@ function choicesFor(s: SessionState, ctx: DialogContext): Choice[] {
       return WHICH_WRONG_CHOICES;
     case 'week_site':
     case 'ask_current_site': {
-      const src = onb(s) ? ctx.districtSites : ctx.knownSites;
+      const src = (onb(s) ? ctx.districtSites : ctx.knownSites).filter((k) => !k.canonicalName);
       const names = [...new Set(src.map((k) => k.siteNameLatin || k.siteName).filter(Boolean))];
       return names.slice(0, 6).map((n) => ({ value: n, label: n }));
     }
@@ -371,6 +408,9 @@ function toWeekLines(d: Draft): WeekLine[] {
     contractorUnknown: !!l.contractorUnknown || !(l.contractorName || l.contractorNameLatin),
     days: ls.length === 1 ? d.total ?? l.days ?? 0 : l.days ?? 0,
     workType: l.workType ?? 'other',
+    ...(l.contractorPhone ? { contractorPhone: l.contractorPhone } : {}),
+    ...(l.contractorPhoneDeclined ? { contractorPhoneDeclined: true } : {}),
+    ...(l.siteAlias ? { siteAlias: l.siteAlias } : {}),
   }));
 }
 
@@ -428,6 +468,32 @@ function afterProgress(s: SessionState, ctx: DialogContext, say: PromptOut[], ef
   say.push(goodbye(ctx));
   end(s, 'completed');
   return result(s, ctx, say, effects);
+}
+
+/** At the summary the worker says older weeks are wrong: flag for a helper's review, no code (§5, F3). */
+function olderWeeksDisputed(s: SessionState, ctx: DialogContext): StepResult {
+  const workerId = s.workerId ?? ctx.worker?.id;
+  end(s, 'completed');
+  return result(
+    s,
+    ctx,
+    [P('earlier_weeks_review'), goodbye(ctx)],
+    workerId
+      ? [{ type: 'flag', flagType: 'record_disputed', severity: 'warn', workerId, detail: 'At the 90-day summary the worker said earlier weeks are wrong; review before printing a declaration' }]
+      : [],
+  );
+}
+
+/**
+ * Review-result call (after a helper resolved a disputed record): say the record was checked, the
+ * current total, then the 90-day summary if he is eligible (or goodbye). Nothing is logged on this call.
+ */
+function reviewStart(s: SessionState, ctx: DialogContext, pre: PromptOut[] = []): StepResult {
+  const n = workerNames(ctx);
+  const total = ctx.countedDaysTotal ?? ctx.countedDaysExcludingWeek;
+  const remaining = Math.max(0, TARGET_DAYS - total);
+  const say = [...pre, P('review_done', { name: n.latin }, { name: n.deva }), remaining > 0 ? P('progress', { total, remaining }) : P('progress.done', { total })];
+  return afterProgress(s, ctx, say, [], total);
 }
 
 function zeroDays(s: SessionState, ctx: DialogContext): StepResult {
@@ -493,10 +559,41 @@ function nextFix(s: SessionState, ctx: DialogContext, say: PromptOut[] = []): St
   return result(s, ctx, say);
 }
 
-/** A site line has its site + contractor: what next? */
+/** A site line has its site + contractor: ask for the contractor's number once (if needed), then go on. */
 function afterContractor(s: SessionState, ctx: DialogContext, say: PromptOut[] = []): StepResult {
   const d = D(s);
   if (d.fix) return nextFix(s, ctx, say);
+  const ask = maybeAskPhone(s, ctx, say);
+  if (ask) return ask;
+  return continueAfterContractor(s, ctx, say);
+}
+
+/**
+ * §4.7/F8: the first time a worker names a contractor he hasn't given (or declined) a number for,
+ * ask once, optionally. Contractor calls use a number only once 3+ independent workers gave it.
+ */
+function maybeAskPhone(s: SessionState, ctx: DialogContext, say: PromptOut[]): StepResult | null {
+  const d = D(s);
+  const l = cur(s);
+  if (!ctx.contractorPhoneKnown) return null; // the engine opts in by passing the list (the pure dialog tests don't)
+  if (l.contractorUnknown || !(l.contractorName || l.contractorId) || l.contractorPhone || l.contractorPhoneDeclined) return null;
+  if (l.contractorId && (ctx.contractorPhoneKnown ?? []).includes(l.contractorId)) return null;
+  const key = l.contractorId ?? `name:${(l.contractorNameLatin || latinName(l.contractorName ?? '')).toLowerCase()}`;
+  if ((d.phoneAsked ?? []).includes(key)) return null;
+  d.phoneAsked = [...(d.phoneAsked ?? []), key];
+  d.phoneTries = 0;
+  d.phoneCandidate = undefined;
+  go(s, 'contractor_phone');
+  return result(s, ctx, say);
+}
+
+function contractorTexts(l: LineDraft): { text: string; deva: string } {
+  const text = l.contractorNameLatin || latinName(l.contractorName ?? '') || l.contractorName || '';
+  return { text, deva: l.contractorName || text };
+}
+
+function continueAfterContractor(s: SessionState, ctx: DialogContext, say: PromptOut[] = []): StepResult {
+  const d = D(s);
   if (onb(s)) {
     go(s, 'week_work_type');
     return result(s, ctx, say);
@@ -546,8 +643,9 @@ function noCurrentSite(said: string): boolean {
 function pendingFrom(k: KnownSite, source: 'worker' | 'district', spoken: string): PendingMatch {
   return {
     siteId: k.siteId,
-    siteName: k.siteName,
-    siteNameLatin: k.siteNameLatin,
+    // An alias entry matched: confirm with the site's real name ("Bailey Road wali site").
+    siteName: k.canonicalName ?? k.siteName,
+    siteNameLatin: k.canonicalNameLatin ?? k.siteNameLatin,
     contractorId: k.contractorId,
     contractorName: k.contractorName,
     contractorNameLatin: k.contractorNameLatin,
@@ -597,10 +695,15 @@ function newWorkerFrom(d: Draft): NewWorker {
     ...(l && l.siteName && !d.noSite
       ? {
           currentSite: {
+            ...(l.siteId ? { siteId: l.siteId } : {}),
             siteName: l.siteName,
             siteNameLatin: l.siteNameLatin ?? latinName(l.siteName),
+            ...(l.contractorId ? { contractorId: l.contractorId } : {}),
             ...(l.contractorName ? { contractorName: l.contractorName, contractorNameLatin: l.contractorNameLatin ?? latinName(l.contractorName) } : {}),
             ...(l.workType ? { workType: l.workType } : {}),
+            ...(l.contractorPhone ? { contractorPhone: l.contractorPhone } : {}),
+            ...(l.contractorPhoneDeclined ? { contractorPhoneDeclined: true } : {}),
+            ...(l.siteAlias ? { siteAlias: l.siteAlias } : {}),
           },
         }
       : {}),
@@ -620,7 +723,7 @@ function handleIntent(s: SessionState, ctx: DialogContext, intent: Intent | null
   const d = D(s);
   const field = fieldForStep(s.step);
   if (intent === 'code_request') {
-    if (s.flow !== 'weekly') return null;
+    if (!workerFlow(s)) return null;
     return codeRequest(s, ctx);
   }
   if (intent === 'stop_calls' || intent === 'delete_data') {
@@ -631,7 +734,7 @@ function handleIntent(s: SessionState, ctx: DialogContext, intent: Intent | null
     return result(s, ctx, []);
   }
   if (intent === 'someone_else') {
-    if (s.flow !== 'weekly' || s.step === 'someone_else' || s.step === 'ask_better_time') return null;
+    if (!workerFlow(s) || s.step === 'someone_else' || s.step === 'ask_better_time') return null;
     // Never log entries from another person's answers: drop everything collected so far.
     s.draft = { lines: [{}], idx: 0, someoneElse: true } satisfies Draft;
     s.readbackLoops = 0;
@@ -662,7 +765,7 @@ function codeRequest(s: SessionState, ctx: DialogContext): StepResult {
     // The engine replaces code_pending with the new code (or declaration_failed).
     return result(s, ctx, [P('code_pending')], [{ type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }]);
   }
-  const total = ctx.countedDaysExcludingWeek;
+  const total = s.flow === 'review' ? ctx.countedDaysTotal ?? ctx.countedDaysExcludingWeek : ctx.countedDaysExcludingWeek;
   const remaining = Math.max(0, TARGET_DAYS - total);
   return result(s, ctx, [P('no_code'), remaining > 0 ? P('progress', { total, remaining }) : P('progress.done', { total })]);
 }
@@ -746,6 +849,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         go(s, 'week_contractor');
         return result(s, ctx, []);
       }
+      d.rejectedSiteIds = [...(d.rejectedSiteIds ?? []), p.siteId];
       setNewSite(l, p.spoken);
       if (d.fix) return nextFix(s, ctx);
       go(s, 'week_contractor');
@@ -774,7 +878,78 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
       l.contractorName = m ? m.name : name;
       l.contractorNameLatin = m ? m.nameLatin : latinName(name);
       l.contractorUnknown = false;
+      // The site description matched nothing, but this contractor has a site in the district:
+      // "Kya yeh Sharma thekedar ki Bailey Road wali site hai?" (same place, described differently).
+      if (!l.siteId && l.siteName && !d.fix && m?.contractorId) {
+        const k = [...ctx.knownSites, ...ctx.districtSites].find(
+          (x) => x.contractorId === m.contractorId && !x.canonicalName && !(d.rejectedSiteIds ?? []).includes(x.siteId),
+        );
+        if (k) {
+          d.aliasCand = {
+            siteId: k.siteId,
+            siteName: k.siteName,
+            siteNameLatin: k.siteNameLatin,
+            contractorId: m.contractorId,
+            contractorName: k.contractorName,
+            contractorNameLatin: k.contractorNameLatin,
+          };
+          go(s, 'confirm_alias_site');
+          return result(s, ctx, []);
+        }
+      }
       return afterContractor(s, ctx);
+    }
+
+    case 'confirm_alias_site': {
+      const a = d.aliasCand;
+      const l = cur(s);
+      if (!a) return afterContractor(s, ctx);
+      if (yn === null) return reask(s, ctx, 'yesno');
+      d.aliasCand = undefined;
+      if (yn) {
+        l.siteAlias = l.siteName; // his description becomes another name for the site
+        l.siteId = a.siteId;
+        l.siteName = a.siteName;
+        l.siteNameLatin = a.siteNameLatin;
+        l.contractorId = a.contractorId;
+        if (a.contractorName) l.contractorName = a.contractorName;
+        if (a.contractorNameLatin) l.contractorNameLatin = a.contractorNameLatin;
+      } else {
+        d.rejectedSiteIds = [...(d.rejectedSiteIds ?? []), a.siteId];
+      }
+      return afterContractor(s, ctx);
+    }
+
+    case 'contractor_phone': {
+      const l = cur(s);
+      const phone = parseSpokenPhone(said);
+      if (phone) {
+        d.phoneCandidate = phone;
+        go(s, 'contractor_phone_confirm');
+        return result(s, ctx, []);
+      }
+      if (isDontKnow(said) || parseYesNo(said).value === false) {
+        l.contractorPhoneDeclined = true; // never asked about this contractor again; no penalty
+        return continueAfterContractor(s, ctx, [P('contractor_phone_skip')]);
+      }
+      d.phoneTries = (d.phoneTries ?? 0) + 1;
+      if (d.phoneTries >= 2) return continueAfterContractor(s, ctx, [P('contractor_phone_later')]);
+      return result(s, ctx, [], [], [P('contractor_phone_retry')]);
+    }
+
+    case 'contractor_phone_confirm': {
+      if (yn === null) return reask(s, ctx, 'yesno');
+      const l = cur(s);
+      if (yn && d.phoneCandidate) {
+        l.contractorPhone = d.phoneCandidate;
+        d.phoneCandidate = undefined;
+        return continueAfterContractor(s, ctx, [P('contractor_phone_saved')]);
+      }
+      d.phoneCandidate = undefined;
+      d.phoneTries = (d.phoneTries ?? 0) + 1;
+      if (d.phoneTries >= 2) return continueAfterContractor(s, ctx, [P('contractor_phone_later')]);
+      go(s, 'contractor_phone');
+      return result(s, ctx, [], [], [P('contractor_phone_retry')]);
     }
 
     case 'week_more_sites': {
@@ -904,6 +1079,8 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         end(s, 'completed');
         return result(s, ctx, [goodbye(ctx)], [{ type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }]);
       }
+      // A review call has no "this week" to fix: anything still wrong goes back to the helper.
+      if (s.flow === 'review') return olderWeeksDisputed(s, ctx);
       // "Na" at the summary: find out what is wrong and fix it on this call (never just hang up).
       go(s, 'eligible_which');
       return result(s, ctx, []);
@@ -911,7 +1088,6 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
 
     case 'eligible_which': {
       if (yn === null) return reask(s, ctx, 'yesno');
-      const workerId = s.workerId ?? ctx.worker?.id;
       if (yn) {
         // This week's entry is wrong: reopen the read-back correction loop. The corrected week is
         // saved again (saveEntry replaces the week), then progress and the summary are read again.
@@ -924,15 +1100,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         return result(s, ctx, []);
       }
       // Older weeks are wrong: they can't be edited by phone (§5, F3), so a helper reviews the record.
-      end(s, 'completed');
-      return result(
-        s,
-        ctx,
-        [P('earlier_weeks_review'), goodbye(ctx)],
-        workerId
-          ? [{ type: 'flag', flagType: 'record_disputed', severity: 'warn', workerId, detail: 'At the 90-day summary the worker said earlier weeks are wrong; review before printing a declaration' }]
-          : [],
-      );
+      return olderWeeksDisputed(s, ctx);
     }
 
     // ── any flow ──
@@ -940,7 +1108,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
     case 'confirm_delete_2': {
       if (yn === null) return reask(s, ctx, 'yesno');
       if (!yn) {
-        const back = d.resumeStep ?? (s.flow === 'weekly' ? 'week_days' : 'consent');
+        const back = d.resumeStep ?? (s.flow === 'weekly' ? 'week_days' : s.flow === 'review' ? 'eligible_confirm' : 'consent');
         d.resumeStep = undefined;
         go(s, back);
         return result(s, ctx, [P('delete_cancelled')]);
@@ -950,7 +1118,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         return result(s, ctx, []);
       }
       const workerId = s.workerId ?? ctx.worker?.id;
-      if (s.flow === 'weekly' && workerId) {
+      if (workerFlow(s) && workerId) {
         s.draft = {};
         end(s, 'declined');
         return result(s, ctx, [P('deleted_bye')], [{ type: 'deleteWorker', workerId, reason: 'withdrew_consent' }]);
@@ -963,6 +1131,7 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
     case 'someone_else': {
       if (yn === true) {
         d.someoneElse = false;
+        if (s.flow === 'review') return reviewStart(s, ctx, [P('someone_else_handover')]);
         go(s, 'week_days');
         return result(s, ctx, [P('someone_else_handover')], [], [greet(ctx)]);
       }
@@ -1167,9 +1336,13 @@ function onSilence(s: SessionState, ctx: DialogContext): StepResult {
   if (s.flow === 'weekly' && workerId) {
     effects.push({ type: 'scheduleCall', workerId, purpose: 'retry', dueAt: addHours(ctx.now, 24), attempt: 2 });
   }
+  if (s.flow === 'review' && workerId) {
+    // attempt 0: a one-off call, never part of the weekly/monthly cadence.
+    effects.push({ type: 'scheduleCall', workerId, purpose: 'review', dueAt: addHours(ctx.now, 24), attempt: 0 });
+  }
   if (onb(s)) s.draft = {};
   end(s, 'dropped');
-  return result(s, ctx, [P(s.flow === 'weekly' ? 'silence_end' : 'silence_end.onboarding')], effects);
+  return result(s, ctx, [P(workerFlow(s) ? 'silence_end' : 'silence_end.onboarding')], effects);
 }
 
 // ───────────────────────── public API ─────────────────────────
@@ -1199,7 +1372,7 @@ function start(
     v: 1,
     callId: opts.callId,
     flow,
-    step: flow === 'weekly' ? 'week_days' : 'consent',
+    step: flow === 'weekly' ? 'week_days' : flow === 'review' ? 'eligible_confirm' : 'consent',
     channel: opts.channel,
     ...(opts.workerId ? { workerId: opts.workerId } : {}),
     ...(opts.phone ? { phone: opts.phone } : {}),
@@ -1212,6 +1385,7 @@ function start(
     done: false,
   };
   if (flow === 'contractor') return contractorStart(s, ctx);
+  if (flow === 'review') return reviewStart(s, ctx);
   return result(s, ctx, [], [], [flow === 'weekly' ? greet(ctx) : P('consent')]);
 }
 

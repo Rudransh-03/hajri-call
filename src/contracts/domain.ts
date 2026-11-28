@@ -27,7 +27,8 @@ export type WorkerStatus = 'active' | 'pending_merge' | 'deleted';
 export type EntryStatus = 'saved' | 'void';
 
 export type CallDirection = 'outbound' | 'inbound' | 'simulated';
-export type CallPurpose = 'onboarding' | 'weekly' | 'retry' | 'monthly' | 'merge' | 'contractor' | 'coworker_vouch';
+/** 'review' = the call after a helper resolved a disputed record (tells the worker the result; 90-day summary if eligible). */
+export type CallPurpose = 'onboarding' | 'weekly' | 'retry' | 'monthly' | 'merge' | 'contractor' | 'coworker_vouch' | 'review';
 export type CallOutcome = 'in_progress' | 'completed' | 'no_answer' | 'dropped' | 'declined' | 'someone_else';
 
 export type FlagSeverity = 'info' | 'warn' | 'block';
@@ -192,6 +193,10 @@ export interface KnownSite {
   lastWorkType: WorkType | null;
   district: string | null;
   state: StateCode | null;
+  /** Set on an entry that is another name (alias) for this site: siteName/siteNameLatin hold the alias,
+   *  canonical* hold the site's own name (used when confirming the match with the worker). */
+  canonicalName?: string;
+  canonicalNameLatin?: string;
 }
 
 export type ProviderId = 'wispr' | 'sarvam' | 'gemini' | 'twilio' | 'voicematch';

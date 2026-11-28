@@ -22,6 +22,11 @@ import {
 } from '@/components/labels';
 import { LevelMix, ProgressBar } from '@/components/ProgressBar';
 import { DeleteWorker, GenerateDeclaration } from '@/components/worker/WorkerActions';
+import { RemoveWeek, ResolveFlag, ReviewCallLink } from '@/components/worker/ReviewActions';
+import { hasPendingReviewCall } from '@/domain/review';
+import { workerContractors } from '@/domain/sites';
+import { ContractorPhoneForm } from '@/components/worker/ContractorPhone';
+import { maskPhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Worker' };
@@ -38,6 +43,18 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
   const entries = repo.listEntries(id);
   const calls = repo.listCalls(id);
   const flags = repo.listFlags({ workerId: id });
+  let contractors: ReturnType<typeof workerContractors> = [];
+  try {
+    contractors = workerContractors(id);
+  } catch {
+    /* none */
+  }
+  let reviewPending = false;
+  try {
+    reviewPending = hasPendingReviewCall(id);
+  } catch {
+    /* table missing on a very old DB: no review call */
+  }
   let decls: DeclarationRecord[] = [];
   try {
     decls = listDeclarations(id);
@@ -185,10 +202,33 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
         {weeks.size === 0 && <p className="card p-4 text-stone-500">No weeks logged yet.</p>}
         <ol className="space-y-3">
           {[...weeks.entries()].map(([ws, lines]) => (
-            <WeekCard key={ws} weekStart={ws} lines={lines} />
+            <WeekCard key={ws} weekStart={ws} lines={lines} workerId={deleted ? null : id} />
           ))}
         </ol>
       </section>
+
+      {contractors.length > 0 && (
+        <section aria-labelledby="contractors-title" className="space-y-3">
+          <h2 id="contractors-title" className="text-xl font-bold">
+            ठेकेदार के नंबर <span className="en">/ Contractor numbers</span>
+          </h2>
+          <ul className="card divide-y divide-stone-100">
+            {contractors.map((c) => (
+              <li key={c.contractorId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm" data-testid={`contractor-row-${c.contractorId}`}>
+                <div>
+                  <p className="font-semibold">{c.name}</p>
+                  <p className="text-stone-600">
+                    {c.phoneGiven ? `इस मज़दूर ने बताया / Given by this worker: ${maskPhone(c.phoneGiven)}` : 'नंबर नहीं दिया / No number from this worker'}
+                    {' · '}
+                    {c.trusted ? 'भरोसेमंद नंबर / Trusted number (F8)' : 'अभी भरोसेमंद नहीं / Not trusted yet (needs 3 independent workers)'}
+                  </p>
+                </div>
+                {!deleted && !c.phoneGiven && <ContractorPhoneForm workerId={id} contractorId={c.contractorId} name={c.name} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="calls-title" className="space-y-3">
         <h2 id="calls-title" className="text-xl font-bold">
@@ -206,13 +246,14 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
         <h2 id="wflags-title" className="text-xl font-bold">
           फ़्लैग <span className="en">/ Flags</span>
         </h2>
-        {flags.length === 0 ? <p className="card p-4 text-stone-500">कोई फ़्लैग नहीं / No flags.</p> : <FlagList flags={flags} />}
+        {reviewPending && !deleted && <ReviewCallLink workerId={id} />}
+        {flags.length === 0 ? <p className="card p-4 text-stone-500">कोई फ़्लैग नहीं / No flags.</p> : <FlagList flags={flags} canResolve={!deleted} />}
       </section>
     </div>
   );
 }
 
-function WeekCard({ weekStart, lines }: { weekStart: string; lines: EntryView[] }) {
+function WeekCard({ weekStart, lines, workerId }: { weekStart: string; lines: EntryView[]; workerId: string | null }) {
   const total = lines.reduce((s, e) => s + e.days, 0);
   const counted = lines.some((e) => e.counted);
   return (
@@ -223,6 +264,7 @@ function WeekCard({ weekStart, lines }: { weekStart: string; lines: EntryView[] 
           <span className="font-semibold tabular-nums">{total} दिन / days</span>
           {counted ? <Chip tone="good">गिना गया / Counted</Chip> : <Chip>नहीं गिना / Not counted</Chip>}
         </span>
+        {workerId && <RemoveWeek workerId={workerId} weekStart={weekStart} label={fmtWeek(weekStart)} />}
       </div>
       <ul className="divide-y divide-stone-100">
         {lines.map((e) => (
@@ -287,7 +329,7 @@ function CallItem({ c }: { c: CallRecord }) {
   );
 }
 
-function FlagList({ flags }: { flags: Flag[] }) {
+function FlagList({ flags, canResolve }: { flags: Flag[]; canResolve: boolean }) {
   return (
     <ul className="space-y-2">
       {flags.map((f) => (
@@ -301,6 +343,7 @@ function FlagList({ flags }: { flags: Flag[] }) {
           </div>
           <p className="mt-1 text-sm text-stone-700">{f.detail}</p>
           <p className="text-xs text-stone-500">{fmtDateTime(f.createdAt)}</p>
+          {canResolve && !f.resolvedAt && <ResolveFlag flagId={f.id} workerId={f.workerId} type={f.type} />}
         </li>
       ))}
     </ul>

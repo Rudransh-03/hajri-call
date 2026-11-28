@@ -110,6 +110,30 @@ export const PROMPTS: Record<string, PromptDef> = {
     en: 'You have {sites} sites, {contractors} contractors and {total} days in total.',
   },
   eligible_confirm: { text: 'Kya yeh sab sahi hai?', deva: 'क्या यह सब सही है?', en: 'Is all of this correct?' },
+  contractor_phone_ask: {
+    text: "{contractor} thekedar ya munshi ka phone number pata hai? Number boliye, ya 'nahi' boliye.",
+    deva: '{contractor} ठेकेदार या मुंशी का फ़ोन नंबर पता है? नंबर बोलिए, या "नहीं" बोलिए।',
+    en: 'Do you know the phone number of contractor {contractor} or the munshi? Say the number, or say "no".',
+  },
+  contractor_phone_confirm: { text: 'Number hai: {number}. Sahi hai? Haan ya na.', deva: 'नंबर है: {number}। सही है? हाँ या ना।', en: 'The number is {number}. Is that right? Yes or no.' },
+  contractor_phone_retry: {
+    text: "Poora das ank ka number boliye, ya 'nahi' boliye.",
+    deva: 'पूरा दस अंक का नंबर बोलिए, या "नहीं" बोलिए।',
+    en: 'Say the full 10-digit number, or say "no".',
+  },
+  contractor_phone_saved: { text: 'Theek hai, number likh liya.', deva: 'ठीक है, नंबर लिख लिया।', en: 'OK, the number is noted.' },
+  contractor_phone_skip: { text: 'Koi baat nahi.', deva: 'कोई बात नहीं।', en: 'No problem.' },
+  contractor_phone_later: { text: 'Koi baat nahi, baad mein bata dijiyega.', deva: 'कोई बात नहीं, बाद में बता दीजिएगा।', en: 'No problem, you can tell us later.' },
+  confirm_alias_site: {
+    text: 'Kya yeh {contractor} thekedar ki {site} hai?',
+    deva: 'क्या यह {contractor} ठेकेदार की {site} है?',
+    en: 'Is this contractor {contractor}’s {site}?',
+  },
+  review_done: {
+    text: 'Namaste {name} ji. Sahayak ne aapka record jaanch kar theek kar diya hai.',
+    deva: 'नमस्ते {name} जी। सहायक ने आपका रिकॉर्ड जाँच कर ठीक कर दिया है।',
+    en: 'Hello {name} ji. A helper has checked your record and corrected it.',
+  },
   eligible_which: {
     text: 'Kya is hafte ki jaankari mein galti hai? Haan ya na.',
     deva: 'क्या इस हफ़्ते की जानकारी में गलती है? हाँ या ना।',
