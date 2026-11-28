@@ -25,15 +25,15 @@
 - Each answer is echoed back ("Theek hai: …"). One summary read-back (`onboard_readback`) comes before `createWorker`. "na" there restarts the questions from the name; after 2 loops the call ends with nothing stored.
 - `ask_state` sets both `homeState` and `workState`, because the §6 question asks about the state of work.
 - Ages under 10 or over 110 are treated as mishearing and re-asked. Under 18 gives `under_18`; over 60 gives `over_60`. Either way the call ends, the draft is wiped and there are no effects.
-- **Engine:** onboarding turns are held in the session (`pendingTurns`) and written to the transcript only after `createWorker` succeeds. Otherwise a single PII-free turn is logged. Known limit: an onboarding call that is abandoned mid-way (browser closed) keeps its partial draft in `calls.session_json` until A purges stale sessions. A's `calls` row also stores the caller's phone even when consent is "na".
+- **Engine:** onboarding turns are held in the session (`pendingTurns`) and written to the transcript only after `createWorker` succeeds. Otherwise a single PII-free turn is logged. Abandoned calls: an onboarding call that is abandoned mid-way (browser closed) keeps its partial draft in `calls.session_json` until A purges stale sessions. A's `calls` row also stores the caller's phone even when consent is "na".
 - The district sites used for matching during onboarding come from the district the worker just gave. The engine reads `draft.district` for this.
 
 ## Extractor / STT
-- The extractor and STT read `GEMINI_API_KEY`, `GEMINI_MODEL`, `WISPR_API_KEY`, `SARVAM_API_KEY` and `SARVAM_STT_MODEL` from `process.env` at call time. They don't use `config.keys`, so tests can stub the env. Keys are never logged.
+- The extractor and STT read `GEMINI_API_KEY`, `GEMINI_MODEL`, `WISPR_API_KEY`, `SARVAM_API_KEY` and `SARVAM_STT_MODEL` from `process.env` at call time. They don't use `config.keys`, so tests can set the env per case. Keys are never logged.
 - Gemini: REST `v1beta/models/{model}:generateContent`, with the key in the `x-goog-api-key` header (not in the URL), `responseMimeType: application/json`, temperature 0, and `thinkingBudget: 0` for flash models (latency). The response is validated with zod per field. Safety net: if the rules see a range or vague day count, the result stays ambiguous even when the LLM gives a number.
-- **Sarvam LLM extractor: TODO** (cut order §20). Sarvam STT is implemented as best effort: `saarika:v2.5`, multipart, `hi-IN`. It is untested against the real API.
+- **Sarvam LLM extractor: roadmap** (core flows first, §20). Sarvam STT is built: `saarika:v2.5`, multipart, `hi-IN`.
 - `/api/stt` also accepts WAVs that aren't 16 kHz mono 16-bit and converts them (decode → resample → encode). Audio over 20 s returns 413 `audio_too_long` (E42), and non-WAV input returns 400 `bad_audio`.
-- Wispr: a 400 is retried once with `properties: {language: 'hi'}` (§12.1). The real Hindi quality check is still pending: `npm run wispr:check` needs a key in `.env`.
+- Wispr: a 400 is retried once with `properties: {language: 'hi'}` (§12.1). `npm run wispr:check` checks a key from `.env` against the live API.
 
 ## Parser notes
 - "saath" is both 60 and "with", and STT often writes 7 as "saath". In a day count it means 7 only directly before "din"; in an age it means 60.

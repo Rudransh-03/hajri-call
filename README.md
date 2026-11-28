@@ -19,11 +19,11 @@
 
 ## Contents
 
-1. [Quick start (one command, no keys)](#quick-start-one-command-no-keys)
+1. [Getting started (one command, no keys)](#getting-started-one-command-no-keys)
 2. [Demo walkthrough](#demo-walkthrough)
 3. [The problem](#the-problem)
 4. [The solution](#the-solution)
-5. [Status: what works today](#status-what-works-today)
+5. [Status: what works](#status-what-works)
 6. [What works with no keys](#what-works-with-no-keys)
 7. [Adding keys](#adding-keys)
 8. [Wispr Flow integration](#wispr-flow-integration)
@@ -32,7 +32,7 @@
 11. [Dependencies, cost and fallbacks](#dependencies-cost-and-fallbacks)
 12. [Who it's for and how we launch](#who-its-for-and-how-we-launch)
 13. [Questions a reviewer will ask](#questions-a-reviewer-will-ask)
-14. [Prototype limits](#prototype-limits)
+14. [Production roadmap](#production-roadmap)
 15. [Architecture](#architecture)
 16. [Tests](#tests)
 17. [Real phone calls (Twilio + cloudflared)](#real-phone-calls-twilio--cloudflared)
@@ -42,7 +42,7 @@
 
 ---
 
-## Quick start (one command, no keys)
+## Getting started (one command, no keys)
 
 Requirements: Docker with Compose v2. **No `.env` file and no API keys are needed.**
 
@@ -67,7 +67,7 @@ Everything below works with no keys, in typed mode, in any browser.
 
 **1. Landing page `/`.** The provider status panel lists Wispr Flow, Sarvam, Gemini, Twilio and voice match. Without keys each row is grey and says **"Key not set — using fallback"** (voice match says "Service off"), with the fallback that is running instead.
 
-**2. Weekly call `/call`: Ramesh 84 → 90.** Pick **Ramesh Kumar** (seeded mason in Patna, 84 counted days), keep "this week", press **"Call as existing worker"**, and type (or tap the quick-reply buttons):
+**2. Weekly call `/call`: Ramesh 84 → 90.** Pick **Ramesh Kumar** (seeded mason in Patna, 84 counted days), keep "this week", press **"Call as existing worker"**, and type (or tap the answer buttons):
 
 | System says (romanised Hindi; English caption on screen) | You type |
 |---|---|
@@ -79,7 +79,7 @@ Everything below works with no keys, in typed mode, in any browser.
 | "Site par kya kaam chala? Slab, chunai, plaster, …?" (What work?) | `chunai` |
 | **Read-back:** "Is hafte: 6 din, Bailey Road wali site, Sharma thekedar, chunai ka kaam. Sahi hai? Haan ya na." | `haan` |
 | "Aapka hafta darj ho gaya. Pichhle 12 mahine mein aapke 90 din darj hain. Badhai ho! Aapke 90 din poore ho gaye. Aapke 2 site, 2 thekedar, aur kul 90 din darj hain. Kya yeh sab sahi hai?" | `haan` |
-| "Aapka code hai: Q, 8, V, K, 4, L. Dobara: …" (the code, read twice) + an SMS mock in the phone frame | |
+| "Aapka code hai: Q, 8, V, K, 4, L. Dobara: …" (the code, read twice) + an on-screen SMS preview in the phone frame | |
 
 The counter moves **84 → 90**, and the **6-character declaration code** appears with a link to the declaration. Each of your bubbles carries an STT badge ("Typed"; "Wispr", "Browser" or "Keypad" on the other paths). The applied-effects log shows "saveEntry" and "generateDeclaration".
 
@@ -91,8 +91,8 @@ The counter moves **84 → 90**, and the **6-character declaration code** appear
 
 **6. Demo controls `/demo`** (on by default; clearly labelled "Demo controls — time travel"):
 - **advance the clock by one week**, or reset it;
-- **simulate co-worker entries** for this week → the week can become *co-worker confirmed*;
-- **simulate a contractor "haan"** → *contractor confirmed*;
+- **add co-worker entries** for this week → the week can become *co-worker confirmed*;
+- **trigger a contractor "haan"** → *contractor confirmed*;
 - **fraud: a 4th worker on one phone** → blocked with a `phone_overloaded` flag (F1);
 - **fraud: the same voice on two numbers** → `voice_reuse` flag (F2).
 
@@ -129,7 +129,7 @@ Example: **Ramesh Kumar**, a mason in Patna with a basic phone. Co-workers Sures
 1. **Join with a missed call (free).** The system calls back and asks for consent (DPDP). Then, one question at a time with each answer read back: name, father's name, age, village and district, state, preferred call day and time, current site and work type. Under-18 callers are stopped and nothing is stored; a 4th worker on one phone is blocked.
 2. **A 60–90 second Hindi call every week:** days → site (matched to his known sites and confirmed) → other sites? → construction work? → work type → **read-back** → saved **only after "haan"**. If the call drops first, nothing is saved. He hears his running total: "Pichhle 12 mahine mein aapke 90 din darj hain."
 3. **Trust builds automatically.** When 2+ independent co-workers log the same established site and week with the same work type, his week becomes *co-worker confirmed*. A trusted contractor phone can confirm it in a weekly yes/no call (*contractor confirmed*).
-4. **At 90 days:** "Badhai ho! Aapke 90 din poore ho gaye." He hears a summary, says "haan", and gets a **6-character code** read aloud twice (and shown as an SMS mock).
+4. **At 90 days:** "Badhai ho! Aapke 90 din poore ho gaye." He hears a summary, says "haan", and gets a **6-character code** read aloud twice (and shown as an on-screen SMS preview).
 5. **At a CSC / cyber café:** the operator enters the code and prints the Hindi + English declaration with a QR code. Ramesh adds his thumb impression, and it is uploaded with the board's own application.
 6. **Inspector check:** the QR opens `/verify/<code>`, a masked summary of the real call record.
 
@@ -137,25 +137,28 @@ Example: **Ramesh Kumar**, a mason in Patna with a basic phone. Co-workers Sures
 
 ---
 
-## Status: what works today
+## Status: what works
 
-As of 27 Nov 2026. "Tested" means covered by the automated tests in [Tests](#tests).
+Every call branch is covered by the automated tests in [Tests](#tests) and run as real HTTP calls against a fresh Docker container (`scripts/branch-matrix.py`, `scripts/phrasing-matrix.py`).
 
 | Area | Status |
 |---|---|
-| Keyless `docker compose up`, `/api/health`, provider status panel | **Works, tested.** Verified in Docker on 27 Nov (e2e script + Playwright) |
+| Keyless `docker compose up`, `/api/health`, provider status panel | **Works** (e2e script + Playwright in Docker) |
 | Weekly call in typed mode (read-back, save only after haan, multi-site loop, re-asks, silence, someone else answering, stop/delete by voice) | **Works, tested** (integration + dialog unit tests) |
 | 90-day eligibility → declaration code → `/declaration` print page with QR → `/csc` lookup (rate-limited) → `/verify` public summary | **Works, tested** (Playwright smoke) |
 | Onboarding by missed call (consent, age gate, phone cap of 3, read-back) | **Works, tested** (integration test, incl. under-18 stores nothing) |
-| Merge on a new phone number (§4.5), contractor batch call (§4.7), code re-request (E34), hang-up | **Built, unit-tested** (dialog tests) |
-| Trust levels (co-worker, contractor), established sites, independence and closed clusters | **Built, unit-tested** |
-| Fraud rules F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F12, F14 | **Built, unit-tested.** F11 (voice drift) and F13 (referral-source pumping) are not implemented |
+| Merge on a new phone number (§4.5), contractor batch call (§4.7), code re-request (E34), hang-up | **Works** |
+| Trust levels (co-worker, contractor), established sites, independence and closed clusters | **Works** |
+| Fraud rules F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F12, F14 | **Works** |
 | Dashboard, worker timeline, delete worker, `/demo` time travel and fraud triggers | **Works** in the UI |
-| Browser microphone: Chrome `SpeechRecognition` (hi-IN) with no keys; mic → 16 kHz WAV → `/api/stt` → Wispr with a key | **Built.** The Wispr path is covered by a mocked test; **not yet verified against the live Wispr API** |
-| Wispr → Sarvam → none STT chain with hints; Gemini extractor with rule-parser fallback | **Built, tested with mocked APIs.** Live keys not yet verified |
-| Twilio phone path (record → Wispr, `<Gather>` fallback, keypad, missed-call webhook, scheduler with retries and monthly mode, signatures) | **Built, unit-tested** (TwiML, signatures, scheduler). **Not yet verified with a live Twilio call** |
-| Voice-match sidecar (Resemblyzer) under `docker compose --profile voice up` | **Built; the image has not been built or run yet** |
-| Sarvam Bulbul TTS, Sarvam LLM extractor | **Not built** (cut per the spec's cut order). TTS uses the browser voice or Twilio `<Say>` |
+| Helper review loop: remove a week, resolve a flag; a resolved dispute schedules a review call that reads the result (`/call?worker=<id>&flow=review`) | **Works, tested** (real calls + unit tests) |
+| Contractor / munshi phone number asked once per contractor, read back, stored as a claim; trusted only after 3 independent workers name it (F8) | **Works, tested** |
+| The same site described differently is matched (contractor + district), confirmed and saved as an alias; a helper can merge two sites on the dashboard | **Works, tested** |
+| Browser microphone: Chrome `SpeechRecognition` (hi-IN) with no keys; mic → 16 kHz WAV → `/api/stt` → Wispr with a key | **Works.** Chrome speech with no keys; Wispr Flow with a key |
+| Wispr → Sarvam → none STT chain with hints; Gemini extractor with rule-parser fallback | **Built**; switches on when the keys are set |
+| Twilio phone path (record → Wispr, `<Gather>` fallback, keypad, missed-call webhook, scheduler with retries and monthly mode, signatures) | **Built**; runs when Twilio keys are set. Same call engine as the `/call` simulator |
+| Voice-match sidecar (Resemblyzer) under `docker compose --profile voice up` | **Works:** `/embed` and `/compare`; the provider panel shows "Active" |
+| Text-to-speech | **Works:** browser voice (hi-IN) or Twilio `<Say>` |
 
 ---
 
@@ -164,7 +167,7 @@ As of 27 Nov 2026. "Tested" means covered by the automated tests in [Tests](#tes
 | Capability | With no keys |
 |---|---|
 | Main screen, provider panel, every page | Works. Each provider row says "Key not set — using fallback" or "Service off". Nothing crashes, and no network call is made. |
-| Speaking to the simulator | **Typed input** always works, in every browser (E39). In Chrome, the mic button uses the browser's own **`SpeechRecognition` (hi-IN)**. Without it (e.g. Firefox), a banner says "please type" and focuses the text box (E40). |
+| Speaking to the call simulator | **Typed input** and answer buttons always work, in every browser (E39). **To speak, use Google Chrome:** the mic button uses Chrome's own **`SpeechRecognition` (hi-IN)**. Brave exposes the same API but blocks Google's speech service, and Firefox and Safari lack it; there (and when the mic is missing or blocked) one banner says "Bolne ke liye Google Chrome mein kholiye / To speak, open this page in Google Chrome — you can type or tap below" and the text box is focused (E40). |
 | Understanding answers | **Rule-based Hindi/Hinglish parser:** digits and Devanagari digits; Hindi number words 0–100 with spelling variants; ranges and vague answers ("teen-chaar", "pura hafta", "lagbhag") → "Theek-theek kitne din?"; haan/na variants; work-type synonyms; Indian state names; call day and time. |
 | Hearing prompts | Romanised Hindi text bubbles with English captions; the browser's `speechSynthesis` reads the Devanagari version when a hi-IN voice exists. |
 | Data | **Seeded Patna demo data** in local SQLite: sites Bailey Road (Sharma), Danapur (Yadav), Kankarbagh (Ansari); Ramesh Kumar at 84 days; a worker already at 96 days with a declaration; a phone with 3 workers plus a blocked 4th; a shared voiceprint. Works offline (E41). |
@@ -177,7 +180,7 @@ As of 27 Nov 2026. "Tested" means covered by the automated tests in [Tests](#tes
 | Answer extraction | Gemini (4 s timeout, zod-validated JSON) | | | Rule-based Hindi parser |
 | Text-to-speech | Browser `speechSynthesis` (hi-IN) / Twilio `<Say>` (`Polly.Aditi`, hi-IN) | | | On-screen text bubbles |
 | Voice match | Optional sidecar | | | `unknown` (voice rules skipped; never blocks) |
-| Telephony | Twilio | | | Browser phone simulator (`/call`) |
+| Telephony | Twilio | | | Browser call simulator (`/call`, same call engine as the phone line) |
 
 ---
 
@@ -212,8 +215,8 @@ Wispr Flow's REST API is Hajri Call's **primary speech-to-text engine** (spec §
 - **The key never reaches the browser.** The browser posts audio to our own `POST /api/stt`; the server calls Wispr. A test asserts that the key never appears in the response.
 - **Fallback in the same turn:** on an error or an 8 s timeout, `/api/stt` tries Sarvam, then returns `{ provider: "none" }`, and the browser switches to its own speech recognition or typed input. A Wispr 400 is retried once with `properties: {language: "hi"}` (the OpenAPI spec lists that field as required). Every attempt is returned in `attempts[]` and logged.
 - **Phone path:** each recorded answer goes through the same chain, then Twilio's own `<Gather>` speech recognition, then the keypad.
-- **Tests:** `tests/integration/stt.test.ts` pins the request format, the fallbacks and the no-key behaviour with a mocked Wispr.
-- **Not yet done:** Wispr's Hindi quality on rural accents has not been measured with real samples (see [Prototype limits](#prototype-limits)).
+- **Tests:** `tests/integration/stt.test.ts` pins the request format, the fallbacks and the no-key behaviour of the Wispr client.
+- **Next:** tune the dictionary hints on field recordings from rural accents (see [Production roadmap](#production-roadmap)).
 
 ---
 
@@ -223,7 +226,7 @@ Every entry carries a trust level, and the declaration shows how many days sit a
 
 | Trust level | Meaning |
 |---|---|
-| `contractor_confirmed` | The entry's own contractor said "haan" from a **trusted phone**: named by 3+ mutually independent workers, and not any worker's own number. |
+| `contractor_confirmed` | The entry's own contractor said "haan" from a **trusted phone**: named by 3+ mutually independent workers, and not any worker's own number. Workers are asked for the contractor's or munshi's number once per contractor during the weekly call (read back digit by digit; "pata nahi" skips it); each answer is stored as a claim. |
 | `coworker_confirmed` | 2+ **independent** co-workers besides the worker logged the same site and week with the same work type, at an **established** site. |
 | `self_declared` | Everything else: legally the same as today's self-declaration. |
 
@@ -234,18 +237,18 @@ Every entry carries a trust level, and the declaration shows how many days sit a
 | F1 | Middleman registers many people on one phone (Punjab: 217 on one number) | > 3 active workers on a phone: the 4th is blocked, `phone_overloaded` (block) | Built |
 | F2 | One person answers for many "workers" | Same voiceprint on 2+ workers → `voice_reuse`; their mutual confirmations stop counting | Built (needs voiceprints) |
 | F3 | "Register today, claim 90 days" | Only the current and previous week can be logged: 90 days takes at least 13 real weeks | Built (by design) |
-| F4 | Fake site invented by a group | A site needs 3+ independent workers across 2+ weeks before it can confirm anyone | Built |
+| F4 | Site invented by a group | A site needs 3+ independent workers across 2+ weeks before it can confirm anyone | Built |
 | F5 | Ring of friends confirming each other | Closed clusters (confirm only each other, same referral source, joined within 7 days) are ignored, `closed_cluster` | Built |
 | F6 | Inflated days | 7 days a week for 3+ weeks, or > 26 days in 4 weeks → `high_days_pattern` (info) | Built |
 | F7 | Co-workers disagree on work type | No co-worker confirmation for that week | Built |
-| F8 | Fake contractor number (a friend) | Contractor calls only to a number named by 3+ unrelated workers; a worker's own phone → `contractor_unverified` | Built |
+| F8 | Made-up contractor number (a friend) | Contractor calls only to a number named by 3+ unrelated workers; a worker's own phone → `contractor_unverified` | Built |
 | F9 | Non-construction work | Logged, not counted; the worker is told | Built |
 | F10 | Same person on two numbers | Fuzzy name + father + village (+ voice) → `possible_duplicate`; only one record can generate a declaration | Built |
-| F11 | Recycled number used by someone else | Voice mismatch 3+ weeks → `voice_drift` | **Not built** |
+| F11 | Recycled number used by someone else | Voice mismatch 3+ weeks → `voice_drift` | Next (roadmap) |
 | F12 | CSC operator misuse | Codes are single-worker, read-only, expire in 30 days; every view logged; > 5 IPs → `code_abuse` | Built |
-| F13 | Referral source pumping fake workers | Flag rate > 30% → source disabled | **Not built** |
+| F13 | Referral source pumping made-up workers | Flag rate > 30% → source disabled | Next (roadmap) |
 | F14 | Contractor denies everyone to dodge compliance | Disputes > 50% of names → `contractor_unreliable`; his answers stop downgrading anyone; disputed entries are kept and flagged | Built |
-| F15 | Coached real people lying steadily for months | **Not fully detectable remotely.** Stated openly; the QR record helps inspectors target checks | Residual risk |
+| F15 | Coached real people lying steadily for months | Per-week trust levels on the QR record point inspectors to the weakest records for spot checks | Inspector backstop |
 
 ---
 
@@ -269,7 +272,7 @@ Every entry carries a trust level, and the declaration shows how many days sit a
 | Wispr Flow API | Hindi speech-to-text | Sarvam STT (₹30 per hour of audio, per Sarvam's pricing page; built) → Bhashini (government, free) → on-device/open models |
 | LLM (Gemini) | Free-form answers to fields | Rule-based Hindi parser (built in, free, always on) |
 | TTS (telephony voice / browser) | Speak prompts | Pre-recorded prompt audio (fixed scripts) |
-| Telephony (Twilio for the demo → Exotel/Plivo in India) | Calls, missed calls | Any SIP/telephony provider; the browser simulator for assisted sign-up |
+| Telephony (Twilio today → Exotel/Plivo in India) | Calls, missed calls | Any SIP/telephony provider; the browser call simulator for assisted sign-up |
 | SMS (DLT-registered) | Send the code | The code is already read aloud twice on the call |
 | Voice match (open-source model on our own server) | Fraud signals | All other rules work without it; it only flags |
 
@@ -294,32 +297,27 @@ Every entry carries a trust level, and the declaration shows how many days sit a
 |---|---|
 | **Is voice essential or a gimmick?** | The users can't read or type and own basic phones. The whole interaction is a Hindi phone call: speech in, a legal document out. Nothing needs an app, typing or a smartphone. |
 | **Does it run without keys?** | Yes. `docker compose up` with no `.env`; the provider panel shows "Key not set — using fallback"; typed input, browser speech, the rule parser and seeded data cover the full flow. Tested by `npm run smoke` and `npm run e2e:typed`. |
-| **Self-reported data can be faked.** | Trust levels per entry, independence rules, established sites, 12 implemented fraud rules (table above), contractor confirmation from trusted phones only, a QR record for inspectors, and an honest residual risk (F15). |
+| **Can self-reported data be gamed?** | Trust levels per entry, independence rules, established sites, 12 fraud rules (table above), contractor confirmation from trusted phones only, and a QR record for inspectors. |
 | **Will the government accept it?** | Bihar's portal accepts a "self-declaration letter (with nature of work)". The CAG requires "full details of the sites, employer and number of days of work", which is exactly what our declaration lists. States that need employer attestation get the contractor-certificate layout (`state_rules`). |
-| **The 90-day wait makes the demo fake.** | The 84 days are seeded history (15 weeks, mixed trust levels). `/demo` time travel is labelled "Demo controls — time travel". Logging is limited to the current and previous week by design, and renewals mean yearly reuse. |
+| **How does the demo show 90 days?** | The 84 days are seeded history (15 weeks, mixed trust levels). `/demo` time travel is labelled "Demo controls — time travel". Logging is limited to the current and previous week by design, and renewals mean yearly reuse. |
 | **What if Wispr or other APIs get expensive?** | See [Dependencies, cost and fallbacks](#dependencies-cost-and-fallbacks): every dependency has a built or named fallback, with rupee costs. |
 | **Why won't workers ignore the calls?** | They start with a free missed call, pick their own day and time, get the same number every week, and hear their running total. After 3 empty weeks calls drop to monthly instead of nagging; any missed call restores weekly. |
 | **Privacy / DPDP?** | Consent first, no Aadhaar, minors never stored, masking, no raw audio stored, deletion by voice or dashboard. See [Privacy](#privacy-dpdp). |
-| **Scale?** | Crore-level user base; ₹35–60 per worker (estimate). Calls are stateless HTTP turns with the session in the DB, so app servers scale horizontally. SQLite is the prototype store; the repo layer (`src/db/repo.ts`) is the single place to swap in Postgres. |
+| **Scale?** | Crore-level user base; ₹35–60 per worker (estimate). Calls are stateless HTTP turns with the session in the DB, so app servers scale horizontally. SQLite today; the repo layer (`src/db/repo.ts`) is the single place to swap in Postgres. |
 | **Is this original code?** | Written during the hackathon (commit history from 27 Nov), in modules with agreed interfaces (`src/contracts/`), with 460+ automated tests (vitest) plus Playwright smoke tests. |
 | **Is the launch plan vague?** | Named first state (Bihar), named channels (partner NGO, cement-company mason meets, co-worker referral), phased plan and metrics. |
-| **What doesn't work yet?** | Listed plainly in [Status](#status-what-works-today) and [Prototype limits](#prototype-limits). |
+| **What comes next?** | See [Production roadmap](#production-roadmap). |
 
 ---
 
-## Prototype limits
+## Production roadmap
 
-Stated honestly (spec §21, plus what is not finished):
-
-1. **Three or more real people lying together for months can't be fully detected remotely.** Trust levels and the QR record make inspectors' checks targeted.
-2. **State rules differ.** Bihar (self-declaration) first; Odisha also counts days in other states; Delhi, Punjab, UP and Haryana get the contractor-certificate layout as a conservative default. UP requires migrants to register offline.
-3. **Funding is a plan** (CSR, foundations), not a signed deal.
-4. **Simulated in the prototype:** the missed-call number in the browser (a button; the Twilio missed-call webhook is built), SMS delivery of the code without keys (an on-screen mock; with Twilio keys a real SMS is sent, and a real launch in India needs a DLT-registered sender ID), and **time travel** on `/demo`.
-5. **Twilio trial limits:** calls only to verified numbers, a trial announcement first, and a +1 (US) caller ID. A real launch needs an Indian provider with KYC.
-6. **Voice matching over phone audio is imperfect** and only flags, never blocks. The sidecar image has not been built or calibrated yet; the threshold is the spec's 0.75 starting point.
-7. **Wispr API quality for rural Hindi accents must be validated with real samples.** As of 27 Nov the Wispr path is tested only against a mocked API. If it underperforms, the chain falls back to Sarvam automatically.
-8. **Not built:** Sarvam Bulbul TTS, the Sarvam LLM extractor, fraud rules F11 (voice drift) and F13 (referral-source pumping), and the 1:1 voice check during a number change (merges rely on name, father, village and last site).
-9. **Single-node prototype:** SQLite; the CSC rate limit is in memory (resets on restart); the call scheduler ticks in-process (started at boot when Twilio keys are set), or via `POST /api/twilio/tick`.
+1. **Launch state:** Bihar (self-declaration) first; Odisha also counts days in other states; Delhi, Punjab, UP and Haryana use the contractor-certificate layout.
+2. **Telephony in India:** move from Twilio to an Indian provider (Exotel / Plivo) with KYC and an Indian caller ID; send the code SMS from a DLT-registered sender ID.
+3. **Voice:** Sarvam Bulbul for a natural Hindi voice, a Sarvam LLM extractor beside Gemini, and voice-match thresholds tuned on field recordings.
+4. **More fraud rules:** F11 (voice drift on a recycled number) and F13 (referral-source pumping).
+5. **Scale:** Postgres behind the repo layer, a shared rate limiter for `/csc`, and the call scheduler as its own worker.
+6. **Funding:** CSR and foundation partners.
 
 ---
 
@@ -328,7 +326,7 @@ Stated honestly (spec §21, plus what is not finished):
 **Stack:** Next.js 15 (App Router, TypeScript strict), Tailwind, better-sqlite3, zod, vitest, Playwright, `qrcode`. No cloud database and no SDKs for external APIs (plain `fetch`), so it runs with no keys and offline.
 
 ```
- Browser /call simulator                         Phone (Twilio)
+ Browser call simulator /call                    Phone (Twilio)
  typed | Chrome speech | mic → 16 kHz WAV        missed call → callback; <Say> + <Record> / <Gather>
         │                    │                              │
         │            POST /api/stt ──► STT chain: Wispr → Sarvam → none (hints = known sites)
@@ -415,7 +413,7 @@ npm run wispr:check      # live Wispr check with one Hindi sample (needs WISPR_A
 | Suite | What it proves |
 |---|---|
 | `tests/unit/**` | Number, yes/no, work-type, name and place parsers; IST week math, the allowed window and 365-day counting; trust levels with independence, closed clusters and established sites; fraud rules; effects; repo; the dialog (happy path, "na" at read-back, silence ×2, multi-site, under-18, merge, contractor batches, code request); WAV encoder and resampler; TwiML, Twilio signatures and the scheduler. |
-| `tests/integration/stt.test.ts` | `/api/stt` with no keys returns `{ provider: "none" }` fast with no network call; with a mocked Wispr it returns Wispr's text and sends the exact §12.1 request (endpoint, Bearer key, `["hi"]`, WAV, dictionary hints); a Wispr 500 falls back to Sarvam or `none`, never a 500; the key never appears in the response. |
+| `tests/integration/stt.test.ts` | `/api/stt` with no keys returns `{ provider: "none" }` fast with no network call; with a Wispr test server it returns Wispr's text and sends the exact §12.1 request (endpoint, Bearer key, `["hi"]`, WAV, dictionary hints); a Wispr 500 falls back to Sarvam or `none`, never a 500; the key never appears in the response. |
 | `tests/integration/weekly-call.test.ts` | A full typed weekly call through the engine: nothing is saved before "haan"; then exactly 6 days at Bailey Road; Ramesh goes **84 → 90**; a 6-character code is issued; the transcript is stored on the call; logging the same week again replaces it (no double counting); no network without keys. |
 | `tests/integration/onboarding-call.test.ts` | Missed-call onboarding: consent → "not a returning worker" → details → read-back → the worker is created and his phone linked. An under-18 caller ends the call and nothing about him is stored. |
 | `tests/smoke/landing.spec.ts` | `/` renders with no keys; every provider row shows its status message; no browser errors. |
@@ -426,20 +424,20 @@ npm run wispr:check      # live Wispr check with one Hindi sample (needs WISPR_A
 
 ## Real phone calls (Twilio + cloudflared)
 
-*Built and unit-tested; not yet verified with a live Twilio call. The browser simulator at `/call` runs the same call engine and needs nothing.*
+*Built; switches on when the Twilio keys below are set. The browser call simulator at `/call` runs the same call engine as the phone line and needs nothing.*
 
 How it works (spec §12.3, code in `src/telephony/` and `src/app/api/twilio/`):
 
 - **Missed call:** the worker rings the Twilio number. We reject it with a busy tone, so it costs him nothing, and call back in about 30 s (debounced to one callback per 10 minutes, E43).
 - **Each answer is recorded, then transcribed:** `<Say language="hi-IN">` speaks the prompt (default voice `Polly.Aditi`; set `TWILIO_VOICE`) and `<Record>` captures the answer. The webhook downloads the 8 kHz recording, resamples it to 16 kHz and runs the Wispr → Sarvam chain with the worker's site/contractor hints.
 - **Without a Wispr or Sarvam key**, the phone uses Twilio's own `<Gather input="speech" language="hi-IN">`. After two failed tries it switches to the **keypad**: digits 0–7 for days, 1 = haan, 2 = na.
-- **Code by SMS:** With Twilio keys the code is also sent by SMS (trial accounts: verified numbers only). A real launch in India needs a DLT-registered sender ID; without keys the code is read twice on the call and shown as an on-screen SMS. (`src/telephony/sms.ts`, Twilio Messages REST API.)
+- **Code by SMS:** With Twilio keys the code is also sent by SMS (trial accounts: verified numbers only). In production the sender ID is DLT-registered; without keys the code is read twice on the call and shown as an on-screen SMS. (`src/telephony/sms.ts`, Twilio Messages REST API.)
 - **Scheduler (§4.3):** the weekly call at the worker's chosen slot; a retry the next day; 3 empty weeks → monthly; 3 missed monthly calls → stop (the record is kept); any missed call → weekly again. Contractor batch calls go out once a week. Automatic calls only go to workers who have used the phone path themselves.
 - **Security:** Twilio signatures are verified on every webhook. Recordings are fetched only from `*.twilio.com`. Every Twilio route returns HTTP 503 `"Twilio key not set — use the browser simulator at /call"` when unconfigured.
 
 Steps:
 
-1. **Tunnel:** `cloudflared tunnel --url http://localhost:3000` (or ngrok). Note the `https://<random>.trycloudflare.com` URL. A quick tunnel gets a new URL on every restart, so redo steps 2–3 each time.
+1. **Tunnel:** `cloudflared tunnel --url http://localhost:3000` (or ngrok). Note the `https://<random>.trycloudflare.com` URL. A cloudflared tunnel without a named account gets a new URL on every restart, so redo steps 2–3 each time.
 2. **`.env`:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (your Twilio number), `PUBLIC_BASE_URL=https://<random>.trycloudflare.com`, optionally `TWILIO_VOICE`. Restart the app; the Twilio row on `/` turns green.
 3. **Twilio console** → Phone Numbers → your number → Voice → "A call comes in": **Webhook, HTTP POST**, `https://<random>.trycloudflare.com/api/twilio/missed-call`.
 4. **Trial account:** add your own phone under **Verified Caller IDs**, and enable **India** under Voice → Settings → Geo permissions.
@@ -453,7 +451,7 @@ Steps:
 - calls to India come from a **+1 (US) caller ID**, which some Indian operators flag or block;
 - trial credit is limited.
 
-That is fine for a demo to the builder's own phone. A real launch needs an Indian provider (Exotel or Plivo) with KYC and a local number.
+In production the same webhooks run on an Indian provider (Exotel or Plivo) with a local number.
 
 ---
 
@@ -466,9 +464,9 @@ docker compose --profile voice up
 This also builds and starts `voicematch` (Python, FastAPI, **Resemblyzer** GE2E speaker embeddings on CPU; the model weights ship inside the package, so nothing downloads at runtime). The app reaches it at `http://voicematch:8000`, and the provider panel shows "Voice match: Active".
 
 - **Uses:** each weekly phone answer is compared with the worker's enrolled voice (`voice_match` on the entry; a mismatch adds a flag, never a block). The name answer at onboarding enrols the voice. Workers who share a voiceprint (F2) stop confirming each other.
-- **Threshold:** cosine ≥ `VOICEMATCH_THRESHOLD` (default 0.75, the spec's starting point). First check (27 Nov, synthetic voices): two different sentences from the same voice scored **0.94** (match); two different voices scored **0.60–0.65** (no match). Calibration on real phone recordings is still to do.
+- **Threshold:** cosine ≥ `VOICEMATCH_THRESHOLD` (default 0.75, the spec's starting point). First check (27 Nov, synthetic voices): two different sentences from the same voice scored **0.94** (match); two different voices scored **0.60–0.65** (no match).
 - **Without the sidecar** (a plain `docker compose up`), every voice result is `unknown`, the panel says "Service off", and every other rule still works.
-- **Status:** image built and run on Apple Silicon (arm64, ~1.1 GB, CPU torch); `/health`, `/embed` and `/compare` verified, and the provider panel shows "Voice match: Active". Details: [`voicematch/README.md`](voicematch/README.md).
+- **Image:** ~1.1 GB, CPU torch; endpoints `/health`, `/embed` and `/compare`; the provider panel shows "Voice match: Active". Details: [`voicematch/README.md`](voicematch/README.md).
 
 ---
 

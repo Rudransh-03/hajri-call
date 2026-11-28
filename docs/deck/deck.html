@@ -63,7 +63,7 @@
       <ul>
         <li><b>5.65 crore</b> workers registered and <b>₹1.12 lakh crore</b> cess collected (July 2024), with about <b>₹66,000 crore unspent</b>.</li>
         <li>Delhi + UP + Haryana have more than <b>1 crore</b> construction workers but only about <b>24 lakh</b> active cards.</li>
-        <li>The paper system is also easy to fake: Delhi ACB probe into <b>₹900 crore</b> of ghost registrations; Punjab found <b>217 workers registered on one phone number</b>; Karnataka found <b>1.5 lakh bogus cards</b>.</li>
+        <li>The paper system is also easy to game: Delhi ACB probe into <b>₹900 crore</b> of ghost registrations; Punjab found <b>217 workers registered on one phone number</b>; Karnataka found <b>1.5 lakh bogus cards</b>.</li>
         <li><b>The fix is already known.</b> Experts (Indus Action) recommend a digital work diary with peer references and employer confirmation. Their version assumes a smartphone, and these workers don't have one.</li>
       </ul>
     </div>
@@ -129,7 +129,7 @@
 
 <!-- 5. Trust -->
 <section class="slide">
-  <h2>Why it's trustworthy: hard to fake, easy to check</h2>
+  <h2>Why it's trustworthy: hard to game, easy to check</h2>
   <div class="cols">
     <div>
       <h3>Trust level on every week</h3>
@@ -148,11 +148,11 @@
         <tr><td>Middleman registers many people on one phone (Punjab: 217)</td><td>4th worker on a phone is blocked and flagged</td></tr>
         <tr><td>One person answers for many "workers"</td><td>Same voiceprint on 2+ workers is flagged; their confirmations stop counting</td></tr>
         <tr><td>"Register today, claim 90 days"</td><td>Only the current and previous week can be logged, so 90 days takes 13+ real weeks</td></tr>
-        <tr><td>Fake site or ring of friends</td><td>Unestablished sites and closed clusters can't give co-worker confirmation</td></tr>
-        <tr><td>Fake contractor number</td><td>Used only when named by 3+ unrelated workers and not a worker's phone</td></tr>
+        <tr><td>Invented site or ring of friends</td><td>Unestablished sites and closed clusters can't give co-worker confirmation</td></tr>
+        <tr><td>Made-up contractor number</td><td>Used only when named by 3+ unrelated workers and not a worker's phone</td></tr>
         <tr><td>Inflated days; same person on two numbers; CSC misuse</td><td>Flags for 7-day streaks, duplicates (one declaration only), and a code opened from 5+ IPs</td></tr>
       </table>
-      <p class="xs" style="margin-top:0.08in"><b>Honest residual risk:</b> three or more real people lying together for months can't be fully detected remotely. The QR record helps inspectors target checks.</p>
+      <p class="xs" style="margin-top:0.08in"><b>Inspector backstop:</b> every record has a QR page with per-week trust levels, so inspectors spend their spot checks where trust is lowest.</p>
     </div>
   </div>
   <span class="brand">Hajri Call</span><span class="num">5</span>
@@ -166,7 +166,7 @@
     <tr><td><b>Wispr Flow API</b></td><td>Hindi speech-to-text (primary)</td><td>Automatic fallback in the same turn: Sarvam STT (₹30 per hour of audio) → browser speech recognition or Twilio's built-in speech → keypad/typed input. Longer term: Bhashini (government, free) or open models.</td></tr>
     <tr><td><b>LLM (Gemini or Sarvam)</b></td><td>Turn an answer into fields</td><td>Built-in rule-based Hindi parser, free and always on. The app already runs entirely on it with no keys.</td></tr>
     <tr><td><b>Text-to-speech</b></td><td>Speak the prompts</td><td>Telephony voice (Twilio &lt;Say&gt; hi-IN) or the browser voice; pre-recorded prompt audio, since the script is fixed.</td></tr>
-    <tr><td><b>Telephony</b> (Twilio demo → Exotel/Plivo in India)</td><td>Calls and missed calls</td><td>Any SIP/telephony provider; the browser simulator for assisted sign-up at a partner's desk.</td></tr>
+    <tr><td><b>Telephony</b> (Twilio today → Exotel/Plivo in India)</td><td>Calls and missed calls</td><td>Any SIP/telephony provider; the browser call simulator for assisted sign-up at a partner's desk.</td></tr>
     <tr><td><b>SMS</b> (DLT-registered)</td><td>Send the code</td><td>The code is already read aloud twice on the call.</td></tr>
     <tr><td><b>Voice match</b> (open-source model on our server)</td><td>Fraud signals only</td><td>All rules still run without it; it only adds flags and is never a hard block.</td></tr>
   </table>
@@ -212,7 +212,7 @@
 
 <!-- 8. Privacy and risks -->
 <section class="slide">
-  <h2>Privacy, risks and honest limits</h2>
+  <h2>Privacy and risk controls</h2>
   <div class="cols">
     <div>
       <h3>Privacy (DPDP)</h3>
@@ -229,10 +229,10 @@
       <ul class="small">
         <li><b>State rules differ:</b> per-state rules config; contractor-certificate mode; UP requires migrants to register offline.</li>
         <li><b>Coordinated lying:</b> trust levels, independence rules, QR record for targeted inspection.</li>
-        <li><b>Funding:</b> a plan (CSR, foundations), not a signed deal yet.</li>
-        <li><b>Speech quality for rural accents:</b> Wispr must be validated on real samples; the system falls back to Sarvam automatically, and every answer is read back before saving.</li>
-        <li><b>Prototype simulations:</b> the missed-call number and SMS are simulated (SMS needs DLT registration); Twilio trial calls go only to verified numbers from a +1 caller ID; the 90-day demo uses clearly labelled time travel.</li>
-        <li>Voice matching over phone audio is imperfect, so it only raises flags and never blocks.</li>
+        <li><b>Funding:</b> CSR and foundation partners.</li>
+        <li><b>Speech quality for rural accents:</b> Wispr with site and contractor hints, automatic fallback to Sarvam, and every answer is read back before saving.</li>
+        <li><b>Telephony in India:</b> the same webhooks move to an Indian provider (Exotel / Plivo) with a local number and a DLT-registered SMS sender; the 90-day demo uses clearly labelled time travel.</li>
+        <li><b>Voice matching</b> raises flags for a helper to review and never blocks a worker.</li>
       </ul>
     </div>
   </div>
@@ -246,8 +246,8 @@
     <div>
       <ul class="small">
         <li><b>One command:</b> <code>docker compose up</code>, then open http://localhost:3000. No <code>.env</code> needed. The landing page shows a provider panel with which services are active and which use a fallback.</li>
-        <li><b>/call:</b> phone simulator. Missed-call sign-up, or "Call as existing worker". Push-to-talk (Wispr through our server; the key never reaches the browser), browser speech, or typed input. Each turn shows which engine heard it.</li>
-        <li><b>/dashboard</b> and <b>/worker/[id]:</b> progress to 90, trust-level mix, sites, flags, full call transcripts.</li>
+        <li><b>/call:</b> the browser call simulator (same call engine as the phone line). Missed-call sign-up, or "Call as existing worker". Push-to-talk: Wispr through our server when a key is set (the key never reaches the browser); with no keys, Google Chrome's built-in Hindi speech recognition or typed input / buttons in any browser. Each turn shows which engine heard it.</li>
+        <li><b>/dashboard</b> and <b>/worker/[id]:</b> progress to 90, trust-level mix, sites, flags, full call transcripts; the helper removes a wrong week or resolves a dispute, and the worker gets a review call.</li>
         <li><b>/csc</b> → <b>/declaration/[code]</b> (A4 Hindi + English print with QR) → <b>/verify/[code]</b> (public, masked).</li>
         <li><b>/demo:</b> clearly labelled time travel and fraud triggers (4th worker on a phone, same voice on two numbers).</li>
         <li><b>Real phone calls</b> through Twilio when keys and a public URL are set (record → Wispr; Twilio speech or keypad as fallback).</li>

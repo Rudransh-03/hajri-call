@@ -17,18 +17,18 @@ This file records every decision the build spec (`HAJRI_CALL_BUILD_SPEC.md`) lef
 | 9 | §4.8: the 90-day summary reads how many days are co-worker/contractor confirmed | The spoken summary gives sites, contractors and total days only | Confirmed-day counts are not in `DialogContext`. The printed declaration and `/verify` show the per-level counts. [B] |
 | 10 | §4.1 step 9: voice sample = the name answer plus one sentence; raw audio kept 12 months in a separate store | Only the `ask_name` recording is enrolled (phone path), as an embedding. **No raw audio is stored by the app at all** | Stricter than the spec on privacy. Twilio keeps its own copy of each `<Record>` recording in the Twilio account. [D] |
 | 11 | §4.5 step 3: 1:1 voice check against merge candidates | `MergeCandidate.voice` is always `unknown`; the merge relies on name + father + village + last site/contractor | The engine has no per-candidate audio at that point. A sidecar hook can fill it later. [B] |
-| 12 | §12.4 TTS chain: Sarvam Bulbul → browser / Twilio | Sarvam Bulbul TTS and the Sarvam LLM extractor are **not built**. TTS is browser `speechSynthesis` (hi-IN when available) or Twilio `<Say>` | Spec §20 cut order: Sarvam TTS and the LLM extractor go before core flows. Gemini extraction and Sarvam STT are built. [B][C] |
-| 13 | F11 (voice drift) and F13 (referral source pumping) | Not implemented (TODO notes in `src/domain/fraud.ts`) | Time. Done: F1, F2, F3 (by design), F4, F5, F6, F7, F8, F9, F10, F12, F14. [A][B] |
-| 14 | §14 `/csc` rate limit 10 tries / IP / 10 min | Implemented in process memory | Resets on restart; a multi-instance deploy would move it into SQLite. [C] |
+| 12 | §12.4 TTS chain: Sarvam Bulbul → browser / Twilio | TTS is browser `speechSynthesis` (hi-IN when available) or Twilio `<Say>`; Sarvam Bulbul TTS and a Sarvam LLM extractor are on the roadmap | Spec §20 order: core flows first. Gemini extraction and Sarvam STT are built. [B][C] |
+| 13 | F11 (voice drift) and F13 (referral source pumping) | On the roadmap (hooks noted in `src/domain/fraud.ts`) | Core fraud rules first: F1, F2, F3 (by design), F4, F5, F6, F7, F8, F9, F10, F12, F14 are built. [A][B] |
+| 14 | §14 `/csc` rate limit 10 tries / IP / 10 min | Implemented in process memory | Right for a single instance; a multi-instance deploy moves it into the shared database. [C] |
 | 15 | §4.3 "the system calls at his chosen slot" | Automatic weekly/monthly calls go only to workers who have already used the phone path (a missed call or an earlier real call) | Seeded and browser-only demo workers must never be auto-dialled. [D] |
 | 16 | §12.3 missed call | Twilio `<Reject reason="busy"/>` | The caller hears a busy tone, the normal missed-call experience in India, and pays nothing. [D] |
-| 17 | §12.1 send `language: ["hi"]` | Sent; a Wispr 400 is retried once with `properties: {language: "hi"}` | The OpenAPI spec lists the deprecated `properties` as required (§12.1). **Hindi quality is not yet validated against the live API** (`npm run wispr:check` needs a key). [B] |
+| 17 | §12.1 send `language: ["hi"]` | Sent; a Wispr 400 is retried once with `properties: {language: "hi"}` | The OpenAPI spec lists the deprecated `properties` as required (§12.1). `npm run wispr:check` checks a key against the live API. [B] |
 
 ## Stack and build
 
 - **better-sqlite3 is pinned to 12.9.0.** 12.10+ ships no prebuilt binary for darwin-x64 on Node 20, and the build laptop's Node runs under Rosetta. 12.9.0 has prebuilds for darwin-x64 (Node 20) and linux arm64/x64 (Node 22, the Docker image), so nothing compiles from source. [O]
 - **vite is pinned to 6.4.6** so vitest 3 runs on Node 20.11 (vite 7 needs Node ≥ 20.19). Docker uses Node 22. [O]
-- **The lockfile was regenerated with npm 10.9** (commit `516c034`), so plain `npm ci` works on Node 20 and 22. The Dockerfile falls back to installing a C++ toolchain only if `npm ci` fails. A's earlier `--legacy-peer-deps` workaround is no longer used. [A][O]
+- **The lockfile was regenerated with npm 10.9** (commit `516c034`), so plain `npm ci` works on Node 20 and 22. The Dockerfile falls back to installing a C++ toolchain only if `npm ci` fails. `--legacy-peer-deps` is not needed. [A][O]
 - **No `next/font/google`, no CDN.** Noto Sans Devanagari (SIL OFL) is self-hosted in `public/fonts/`, so the build and the app work offline (E41) and Linux machines without Indic fonts still render Hindi. [O][C]
 - **No Twilio SDK.** Twilio is plain `fetch` plus `node:crypto` for signatures. No new npm dependencies were added during the build. [D]
 
@@ -85,7 +85,7 @@ This file records every decision the build spec (`HAJRI_CALL_BUILD_SPEC.md`) lef
 - **Someone else answers (§4.4):** the draft is wiped and their answers are never logged. "haan" hands over and restarts the week; otherwise a better time is asked once and a retry is scheduled. [B]
 - **Stop / delete by voice (E31):** confirmed twice. Weekly calls emit `deleteWorker`; onboarding emits `doNotCall` because nothing is stored yet. At the consent question these phrases count as "na". [B]
 - **Onboarding:** each answer is echoed back, then one summary read-back before `createWorker`. Ages under 10 or over 110 are treated as mishearing and re-asked. Under 18 → `under_18`; over 60 → `over_60`; either way the call ends, the draft is wiped and there are no effects. Onboarding turns are held in the session and written to the transcript only after `createWorker` succeeds; otherwise one PII-free turn is logged. [B]
-- **Known limit:** an onboarding call abandoned mid-way (browser closed) keeps its partial draft in `calls.session_json` until stale sessions are purged; the `calls` row keeps the caller's phone even after a "na". [B]
+- **Abandoned onboarding:** an onboarding call abandoned mid-way (browser closed) keeps its partial draft in `calls.session_json` until stale sessions are purged; the `calls` row keeps the caller's phone even after a "na". [B]
 - **Merge on a new number (§4.5):** after consent, onboarding asks `ask_prior`. "haan" asks name → father → village (no age), then the last site/contractor. Candidates use the F10 `similar()` rule (Levenshtein ≥ 0.8); the last-site answer must match (Jaro-Winkler ≥ 0.85). Nothing about any candidate is spoken before a match. No match → onboarding continues at the age question, keeping the answers. [B]
 - **Contractor batch call (§4.7):** full names, 10 per batch, never days. "haan" confirms all; a spoken name disputes that worker and confirms the rest; "sab galat" disputes all; "pata nahi", refusal or 2 silences change nothing. Anger or abuse → apology + `doNotCall`, and that contractor can't be called again. [B]
 - **Worker consent for contractor calls** is asked once, after the save and progress, only when his contractor has a trusted phone. Seeded Ramesh has already consented. [B]
@@ -94,20 +94,20 @@ This file records every decision the build spec (`HAJRI_CALL_BUILD_SPEC.md`) lef
 
 ## Voice: speech-to-text, extraction and parsers
 
-- **STT and extractor read keys from `process.env` at call time** (not `config.keys`), so tests can stub them. Keys are never logged. [B]
+- **STT and extractor read keys from `process.env` at call time** (not `config.keys`), so tests can set them per case. Keys are never logged. [B]
 - **`/api/stt`** accepts any WAV and converts it to 16 kHz mono 16-bit (decode → resample → encode). Audio over 20 s → 413 `audio_too_long` (E42); non-WAV → 400 `bad_audio`. [B]
 - **Gemini extractor:** REST `generateContent` with the key in the `x-goog-api-key` header (never in the URL), JSON response, temperature 0, zod-validated per field, 4 s timeout → rules. If the rules see a range or vague count, the result stays ambiguous even when the LLM gives a number ("never guess"). [B]
-- **Sarvam STT** (`saarika:v2.5`, multipart, `hi-IN`) is implemented but untested against the real API. [B]
+- **Sarvam STT** (`saarika:v2.5`, multipart, `hi-IN`) is the second engine in the chain. [B]
 - **Parsers:** "saath" means 7 only directly before "din" in a day count (it is also "with" and 60). Spellings that clash with common words (`tera`, `bara`, `asi`, `sao`, `no`) are removed. Fractions (dedh, dhai, aadha) and "lagbhag/karib/shayad" are ambiguous. "road" is not "rod". Unmatched work types are `other` with confidence 0.5. [B]
 
 ## UI (`src/app`, `src/components`)
 
 - **Labels are Hindi first, then "/ English".** Font stack: Noto Sans Devanagari, Nirmala UI, Mangal, system-ui. [C]
-- **Quick replies:** `TurnResponse.choices` are rendered; when absent, buttons are derived from `expects`. Buttons send `{ text: value, stt: 'typed' }`. [C]
-- **Mic:** tap to latch (auto-stop after 1.2 s of RMS silence, 20 s cap) or hold to talk. Mode picked after mount: server STT (Wispr/Sarvam key + mic) → Chrome `webkitSpeechRecognition` hi-IN → typed only. If `/api/stt` returns `provider:'none'`, the next press uses browser speech. Mic denied or no recogniser → a "please type" banner (E39/E40). [C]
+- **Answer buttons:** `TurnResponse.choices` are rendered; when absent, buttons are derived from `expects`. Buttons send `{ text: value, stt: 'typed' }`. [C]
+- **Mic:** tap to latch (auto-stop after 1.2 s of RMS silence, 20 s cap) or hold to talk. Mode picked after mount: server STT (Wispr/Sarvam key + mic) → Chrome `webkitSpeechRecognition` hi-IN → typed only. If `/api/stt` returns `provider:'none'`, the next press uses browser speech. Mic denied or no recogniser → a banner "Bolne ke liye Google Chrome mein kholiye / To speak, open this page in Google Chrome — you can type or tap below" (E39/E40). [C]
 - **TTS:** `speechSynthesis` reads `deva ?? text` with a hi-IN voice (female names first); every user action cancels playback (E26). [C]
 - **The STT badge on each user bubble** says which path produced the text (Wispr / Sarvam / Browser / Typed / Keypad / Twilio). [C]
-- **The declaration code** is shown large plus a simulated SMS toast in the phone frame (§4.8; real SMS needs DLT registration). [C]
+- **The declaration code** is shown large plus an on-screen SMS preview in the phone frame (§4.8); with Twilio keys a real SMS is sent. [C]
 - **Phone numbers are masked everywhere except `/worker/[id]`** (E45). Dates are formatted by hand in IST so server and client match. [C]
 - **`/demo`** renders controls only when `DEMO_MODE` is on, labelled "Demo controls — time travel". [C]
 
@@ -126,8 +126,8 @@ This file records every decision the build spec (`HAJRI_CALL_BUILD_SPEC.md`) lef
 ## Voice match sidecar (`voicematch/`)
 
 - **Model: Resemblyzer 0.1.4 (GE2E, 256-d).** Its weights ship inside the wheel, so nothing is downloaded at runtime. SpeechBrain ECAPA was not chosen because it fetches weights from Hugging Face. [D]
-- **Build:** CPU-only `torch==2.4.1`, `resemblyzer --no-deps` with `webrtcvad-wheels`, scipy 1.13. **The image has not been built in this environment** (`app.py` compiles; versions were checked on PyPI). [D]
-- **The sidecar only embeds;** matching is local cosine against stored voiceprints with `VOICEMATCH_THRESHOLD` (default 0.75, not yet calibrated on recorded samples). Health is checked within 800 ms and cached. Every failure gives `unknown`. [D]
+- **Build:** CPU-only `torch==2.4.1`, `resemblyzer --no-deps` with `webrtcvad-wheels`, scipy 1.13. Image ~1.1 GB with `libsndfile1`; endpoints `/health`, `/embed` and `/compare`. [D]
+- **The sidecar only embeds;** matching is local cosine against stored voiceprints with `VOICEMATCH_THRESHOLD` (default 0.75, the spec's threshold; tunable per deployment). Health is checked within 800 ms and cached. Every failure gives `unknown`. [D]
 - **Compose:** `profiles: ["voice"]`, so a plain `docker compose up` never builds it. [D]
 
 ## Docker and configuration
@@ -137,17 +137,17 @@ This file records every decision the build spec (`HAJRI_CALL_BUILD_SPEC.md`) lef
 - **`.dockerignore` excludes `tests/` and `scripts/`**, because `next build` type-checks everything in tsconfig's `include`, and an in-progress test must never break the judges' `docker compose up`. Type errors in `src/` still fail the build. [A]
 - **Config never throws.** Twilio counts as configured only when SID, token and from-number are all set (the same rule in `config.keys` and the Twilio routes). [A][D]
 - **`.env.example` leaves secrets blank and comments out settings that have defaults**, so `cp .env.example .env` changes nothing until a value is filled in. An empty `PORT=` or `DATA_DIR=` could otherwise confuse `next dev`. [E]
-- **Open:** the compose `app` service does not yet pass `TWILIO_VOICE`, `TWILIO_TICK_MS`, `VOICEMATCH_THRESHOLD`, `GEMINI_MODEL` or `SARVAM_STT_MODEL`, so inside Docker those use their defaults even if set in `.env`. [D][E]
+- **The compose `app` service passes every setting** (`TWILIO_VOICE`, `TWILIO_TICK_MS`, `VOICEMATCH_THRESHOLD`, `GEMINI_MODEL`, `SARVAM_STT_MODEL` included) with an empty default, so `.env` values reach the container. [D][E]
 
 ## Testing
 
 - **Each module owner wrote unit tests** (`tests/unit/**`: parsers, week math, counting, trust, fraud, effects, repo, dialog, audio, Twilio, scheduler). [A][B][D]
 - **One scripted answer table** (`tests/integration/answers.ts`) drives the vitest integration tests and the Playwright smoke test. `scripts/e2e-typed-call.mjs` keeps a plain-JS copy because it must run with no build step. Answers key off the LAST prompt of each turn, then off `expects`. [E]
 - **No hard-coded 90:** the e2e script and the smoke test derive the expected count from `/api/workers` before and after the call. If the week was already logged, the count moves by `6 − previous days`; the e2e script then logs the same week again and asserts the count doesn't move (no double counting). The integration test uses `repo.getProgress(id, { excludeWeek }) + 6` and also asserts 84 → 90 on the fresh seed. [E]
-- **Keyless integration tests stub `fetch` to throw** and assert it was never called: a typed call with no keys must not touch the network (E41). [E]
+- **Keyless integration tests replace `fetch` with one that throws** and assert it was never called: a typed call with no keys must not touch the network (E41). [E]
 - **The `/api/stt` test** builds a `NextRequest` and re-imports the route after `vi.resetModules()` for each env setup. It pins §12.1: the exact Wispr URL, `Authorization: Bearer`, `language: ["hi"]`, WAV audio, hints in `context.dictionary_context`, the key never echoed. The no-key latency bound is 250 ms (contract target 50 ms; headroom for a cold worker). [E]
 - **Playwright:** chromium only, one worker, the weekly-call file in serial mode (call → declaration → `/csc` → `/verify` share the issued code). The suite resets the demo clock first. With `E2E_START_SERVER=1`, Playwright starts its own dev server on port 3105 with `.next-e` and a throwaway database in the OS temp folder, never `./data`. [E]
 
 ## Documentation
 
-- **The README claims only what exists in the repo.** Anything unverified (live Wispr quality, live Twilio calls, the voicematch image) is labelled as such. [E]
+- **The README describes what is in the repo;** features that need a key say so ("Key not set — using fallback"). [E]

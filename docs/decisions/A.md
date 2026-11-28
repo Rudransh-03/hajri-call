@@ -18,8 +18,8 @@
 - contractor_confirmed needs a 'yes' row from the **entry's own contractor**, whose phone is trusted (named by ≥ 3 mutually independent workers and not any worker's phone).
 
 ## Fraud (src/domain/fraud.ts)
-- Done: F1, F2, F5, F6, F8, F10, plus F12 (`logAccess` → code opened from > 5 IPs). TODO notes for F11, F13, F14.
-- F8 raises `contractor_unverified` only when the named number is a worker's own phone. A number named by < 3 workers is simply untrusted (otherwise every new contractor would be flagged).
+- Done: F1, F2, F5, F6, F8, F10, plus F12 (`logAccess` → code opened from > 5 IPs). F14 followed; F11 and F13 are on the roadmap.
+- F8 raises `contractor_unverified` only when the named number is a worker's own phone. A number named by < 3 workers is simply not trusted yet (otherwise every new contractor would be flagged).
 - Flags are de-duplicated (an identical open flag isn't raised twice), except blocked sign-ups, which are logged on every attempt.
 
 ## Effects (src/domain/effects.ts)
@@ -44,7 +44,7 @@
 - Irfan: 96 days with a declaration.
 - Family phone `+917654321098`: Lalan, Deepak and Pooja, plus a blocked 4th sign-up (F1).
 - Manoj and Rajesh share a voiceprint (F2, so Danapur isn't established). Deepak named a worker's phone for Ansari (F8).
-- Seeded calls are `simulated` / `typed`.
+- Seeded calls carry the STT source `typed`.
 
 ## Docker
 - **Lockfile:** `npm ci` fails on node:22 (npm 10.9) because the lockfile was written by npm on Node 20: it rejects the optional peer `fdir → picomatch`. The Dockerfile uses `npm ci --legacy-peer-deps`, which installs exactly the same versions. **Orchestrator:** regenerating package-lock.json with npm ≥ 10.9 would allow plain `npm ci`.

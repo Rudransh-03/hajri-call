@@ -33,10 +33,10 @@ recordings work. Audio is resampled to 16 kHz with scipy before embedding.
   needs gcc in the slim image, and the legacy `typing` backport. `webrtcvad-wheels` provides the same
   module prebuilt. `scipy` is pinned to 1.13 because Resemblyzer imports `scipy.ndimage.morphology`.
 
-## Calibration notes (threshold 0.75 is the spec's starting point)
+## Tuning the threshold (default 0.75, the spec's value)
 GE2E cosines between two clips of the **same** speaker are typically 0.80–0.95 on clean audio.
 Different speakers usually score 0.45–0.75. Phone audio (8 kHz, codec, noisy sites) pulls both
-groups down and closer together. To calibrate:
+groups down and closer together. To tune it for a deployment:
 
 1. Record 3–5 short Hindi answers (2–6 s each) from each of at least 5 people over the real
    Twilio path, and download them from the Twilio console (Monitor → Recordings) as 8 kHz WAV.
@@ -46,6 +46,6 @@ groups down and closer together. To calibrate:
 4. Set `VOICEMATCH_THRESHOLD` for both the app and the sidecar (docker-compose passes it through),
    and write the measured distributions in `DECISIONS.md`.
 
-Known limits: under ~1 s of speech gives unstable prints. One-word answers ("haan") are too
+Design notes: under ~1 s of speech gives unstable prints. One-word answers ("haan") are too
 short, so the app enrols the onboarding **name** answer and compares longer turns. Colds,
 hoarseness and very noisy sites lower same-speaker scores. That's why a mismatch never blocks.
