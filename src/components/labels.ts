@@ -63,6 +63,7 @@ export const FLAG_LABEL: Record<FlagType, Bi & { code?: string }> = {
   possible_duplicate: { hi: 'संभावित दोहरा रिकॉर्ड', en: 'Possible duplicate', code: 'F10' },
   voice_drift: { hi: 'आवाज़ बदल गई', en: 'Voice drift', code: 'F11' },
   code_abuse: { hi: 'कोड का दुरुपयोग', en: 'Code abuse', code: 'F12' },
+  record_disputed: { hi: 'मज़दूर ने रिकॉर्ड पर आपत्ति की', en: 'Worker disputes record' },
   referral_source_disabled: { hi: 'रेफ़रल स्रोत बंद', en: 'Referral source disabled', code: 'F13' },
   contractor_unreliable: { hi: 'ठेकेदार अविश्वसनीय', en: 'Contractor unreliable', code: 'F14' },
   contractor_disputed: { hi: 'ठेकेदार ने मना किया', en: 'Contractor disputed' },

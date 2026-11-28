@@ -904,8 +904,35 @@ function handleStep(s: SessionState, ctx: DialogContext, ext: Extraction, said: 
         end(s, 'completed');
         return result(s, ctx, [goodbye(ctx)], [{ type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }]);
       }
+      // "Na" at the summary: find out what is wrong and fix it on this call (never just hang up).
+      go(s, 'eligible_which');
+      return result(s, ctx, []);
+    }
+
+    case 'eligible_which': {
+      if (yn === null) return reask(s, ctx, 'yesno');
+      const workerId = s.workerId ?? ctx.worker?.id;
+      if (yn) {
+        // This week's entry is wrong: reopen the read-back correction loop. The corrected week is
+        // saved again (saveEntry replaces the week), then progress and the summary are read again.
+        s.readbackLoops += 1;
+        if (s.readbackLoops > MAX_READBACK_LOOPS) {
+          end(s, 'completed');
+          return result(s, ctx, [P('try_later')]);
+        }
+        go(s, 'which_wrong');
+        return result(s, ctx, []);
+      }
+      // Older weeks are wrong: they can't be edited by phone (§5, F3), so a helper reviews the record.
       end(s, 'completed');
-      return result(s, ctx, [P('eligible_not_confirmed'), goodbye(ctx)]);
+      return result(
+        s,
+        ctx,
+        [P('earlier_weeks_review'), goodbye(ctx)],
+        workerId
+          ? [{ type: 'flag', flagType: 'record_disputed', severity: 'warn', workerId, detail: 'At the 90-day summary the worker said earlier weeks are wrong; review before printing a declaration' }]
+          : [],
+      );
     }
 
     // ── any flow ──

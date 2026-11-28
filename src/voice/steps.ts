@@ -21,6 +21,7 @@ export const STEP_FIELD: Record<string, Field> = {
   readback: 'yesno',
   which_wrong: 'which_wrong',
   eligible_confirm: 'yesno',
+  eligible_which: 'yesno',
   // any flow
   confirm_delete_1: 'yesno',
   confirm_delete_2: 'yesno',

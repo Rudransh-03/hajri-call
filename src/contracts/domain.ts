@@ -45,7 +45,8 @@ export type FlagType =
   | 'contractor_unreliable' // F14
   | 'contractor_disputed' // §4.7
   | 'voice_mismatch' // §4.4
-  | 'non_construction'; // F9
+  | 'non_construction' // F9
+  | 'record_disputed'; // worker said the 90-day summary is wrong about weeks that can no longer be edited by phone
 
 /** Which speech-to-text path produced the user's text for a turn (§12.4). */
 export type SttProvider = 'wispr' | 'sarvam' | 'browser' | 'twilio' | 'typed' | 'dtmf' | 'none';

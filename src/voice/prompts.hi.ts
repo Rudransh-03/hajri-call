@@ -110,6 +110,16 @@ export const PROMPTS: Record<string, PromptDef> = {
     en: 'You have {sites} sites, {contractors} contractors and {total} days in total.',
   },
   eligible_confirm: { text: 'Kya yeh sab sahi hai?', deva: 'क्या यह सब सही है?', en: 'Is all of this correct?' },
+  eligible_which: {
+    text: 'Kya is hafte ki jaankari mein galti hai? Haan ya na.',
+    deva: 'क्या इस हफ़्ते की जानकारी में गलती है? हाँ या ना।',
+    en: "Is the mistake in this week's details? Yes or no.",
+  },
+  earlier_weeks_review: {
+    text: 'Purane hafte phone par badle nahi ja sakte. Humne aapka record sahayak ki jaanch ke liye bhej diya hai. Jaanch ke baad aapka praman patra banega.',
+    deva: 'पुराने हफ़्ते फ़ोन पर बदले नहीं जा सकते। हमने आपका रिकॉर्ड सहायक की जाँच के लिए भेज दिया है। जाँच के बाद आपका प्रमाण पत्र बनेगा।',
+    en: "Older weeks can't be changed by phone. We've sent your record to a helper for review. Your certificate will be made after the review.",
+  },
   eligible_not_confirmed: {
     text: 'Theek hai. Abhi praman patra nahi banate. Agli call par galti theek kar sakte hain.',
     deva: 'ठीक है। अभी प्रमाण पत्र नहीं बनाते। अगली कॉल पर गलती ठीक कर सकते हैं।',
