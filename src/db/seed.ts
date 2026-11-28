@@ -107,6 +107,8 @@ export const SEED_WORKERS: SeedWorker[] = [
     voice: 'own',
     weeks: [
       ...run('bailey', 'chunai', [14, 13, 12, 11, 9, 8, 7, 5, 4, 3, 2], [6, 5, 6, 6, 5, 6, 6, 5, 6, 6, 5]),
+      // Last week too, so the demo contractor call (made for the previous week) has names to read.
+      ...run('bailey', 'chunai', [1], [6]),
       ...run('bailey', 'chunai', [0], [4]),
     ],
   },
@@ -124,6 +126,7 @@ export const SEED_WORKERS: SeedWorker[] = [
     voice: 'own',
     weeks: [
       ...run('bailey', 'chunai', [12, 11, 10, 9, 7, 6, 5, 4, 3, 2], [5, 6, 6, 5, 6, 5, 6, 6, 5, 6]),
+      ...run('bailey', 'chunai', [1], [5]),
       ...run('bailey', 'chunai', [0], [4]),
     ],
   },
