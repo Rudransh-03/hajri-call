@@ -12,11 +12,11 @@ import { asciiDigits, devaToLatin, hasDevanagari, normalizeDeva, normalizeText, 
 const HINDI_LATIN: string[][] = [
   /* 0 */ ['shunya', 'shoonya', 'sunya', 'shunye', 'sifar', 'sifr', 'zero'],
   /* 1 */ ['ek', 'ekk', 'aek'],
-  /* 2 */ ['do', 'doh', 'dho'],
-  /* 3 */ ['teen', 'tin', 'theen', 'tiin'],
-  /* 4 */ ['chaar', 'char', 'chār', 'chhar', 'chaar'],
+  /* 2 */ ['do', 'doh', 'dho', 'dui', 'duee', 'duyi', 'du'], // dui/du: Bhojpuri, Maithili (E9)
+  /* 3 */ ['teen', 'tin', 'theen', 'tiin', 'tini', 'teeni'],
+  /* 4 */ ['chaar', 'char', 'chār', 'chhar', 'chaar', 'chaari', 'chari'],
   /* 5 */ ['paanch', 'panch', 'paach', 'panc', 'paanc', 'pach', 'paanchh', 'panchh', 'pānch'],
-  /* 6 */ ['chhe', 'chhah', 'chah', 'che', 'chhai', 'chhay', 'cheh', 'chheh', 'chha', 'chhaa', 'chhaah', 'chhe'],
+  /* 6 */ ['chhe', 'chhah', 'chah', 'che', 'chhai', 'chhay', 'cheh', 'chheh', 'chha', 'chhaa', 'chhaah', 'chhe', 'chhau', 'chhav', 'chhaw'],
   /* 7 */ ['saat', 'sat'],
   /* 8 */ ['aath', 'aat', 'ath', 'aatth'],
   /* 9 */ ['nau', 'nao', 'nav', 'nou'],
@@ -291,6 +291,10 @@ export function parseDays(text: string): NumberParse {
   const latin = normalizeText(devaToLatin(norm));
   const toks = norm.split(' ');
 
+  // "ek minute ruko" / "do second" / "wait" is not a day count.
+  if (/\b(minute|minat|mint|min|second|sec|ruko|ruk|ruka|rukiye|wait|hold)\b/.test(` ${latin} `) && !/\b(din|dino|dinon|day|days)\b/.test(latin)) {
+    return { value: null, ambiguous: false, confidence: 0, reason: 'none' };
+  }
   const cands = candidates(toks, 'days');
   const zero = ZERO_PHRASES.some((re) => re.test(latin));
   const nonZeroCands = cands.filter((c) => !(c.value === 1 && /^(ek|एक)$/.test(c.word)) && c.value !== 0);

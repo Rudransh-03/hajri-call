@@ -4,11 +4,12 @@
  * sariya/saria/rod/steel=sariya; mitti/khudai/excavation=mitti; anything else = other.
  */
 import { WORK_TYPES, type WorkType } from '@/contracts';
+import { isNonAnswer } from './names';
 import { latinTokens, normalizeText, phonetic } from './normalize';
 
 const SYNONYMS: Record<Exclude<WorkType, 'other'>, string[]> = {
   slab: ['slab', 'slaab', 'islab', 'dhalai', 'dhalaai', 'dhalayi', 'dalai', 'lenter', 'lentar', 'lintel', 'linter', 'lanter', 'chhat', 'chhath', 'roof', 'casting', 'shuttering', 'centering', 'sentring'],
-  chunai: ['chunai', 'chunaai', 'chinai', 'chinaai', 'chunayi', 'eent', 'int', 'eint', 'inth', 'eenth', 'brick', 'bricks', 'brickwork', 'masonry', 'deewar', 'diwar', 'deevar', 'divar', 'wall', 'jodai', 'jodaai'],
+  chunai: ['chunai', 'chunaai', 'chinai', 'chinaai', 'chunayi', 'eent', 'eet', 'eeth', 'iit', 'int', 'eint', 'inth', 'eenth', 'brick', 'bricks', 'brickwork', 'masonry', 'deewar', 'diwar', 'deevar', 'divar', 'wall', 'jodai', 'jodaai'],
   plaster: ['plaster', 'palstar', 'palaster', 'plastar', 'plester', 'pilaster', 'plastering', 'palastar'],
   painting: ['painting', 'paint', 'pent', 'penting', 'paintar', 'putty', 'puti', 'putti', 'rang', 'rangai', 'rangaai', 'pentar', 'colour', 'color', 'safedi', 'pothai', 'putai'],
   tiles: ['tiles', 'tile', 'tail', 'tails', 'taail', 'marble', 'marbal', 'marvel', 'pathar', 'patthar', 'patthar', 'granite', 'flooring', 'farsh'],
@@ -68,6 +69,8 @@ export function parseWorkType(text: string): WorkTypeParse {
   }
   if (found.length === 1) return { value: found[0], ambiguous: false, confidence: 0.9 };
   if (found.length > 1) return { value: found[0], ambiguous: true, confidence: 0.5 };
+  // Noise ("hmm", "pata nahi", "asdf") is not a description of work: ask again instead of saving 'other'.
+  if (isNonAnswer(text)) return { value: null, ambiguous: false, confidence: 0 };
   const joined = ` ${toks.join(' ')} `;
   if (OTHER_WORDS.some((w) => joined.includes(` ${w} `))) return { value: 'other', ambiguous: false, confidence: 0.8 };
   // §7.5: anything else = other (read-back catches mistakes).

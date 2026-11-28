@@ -25,6 +25,32 @@ export function parseWhichWrong(text: string): WhichWrong | null {
   return hits.length === 1 ? hits[0] : hits.length > 1 ? hits[0] : null;
 }
 
+/** Yes/no questions whose "haan" saves data or gives consent: a filler like "hmm" is not enough. */
+export const SAVE_CONFIRM_STEPS = new Set(['readback', 'onboard_readback', 'eligible_confirm', 'consent', 'confirm_delete_1', 'confirm_delete_2', 'contractor_batch']);
+
+const CONSTRUCTION_WORDS =
+  /\b(building|bilding|biulding|imarat|imaarat|makaan|makan|makkan|ghar\s+ban|flat|apartment|mall|sadak|sarak|road|rasta|raasta|pul|pull|bridge|naali|nali|chhat|deewar|diwar|plaster|chunai|slab|dhalai|lenter|construction|nirmaan|nirman|site)\b/;
+const NOT_CONSTRUCTION_WORDS =
+  /\b(dukaan|dukan|shop|loading|unloading|godown|gowdown|factory|fectory|kheti|khet|hotel|dhaba|restaurant|bartan|jhadu|rickshaw|riksha|thela|gaadi\s+chala|driver|security|guard|chowkidar|ghar\s+ka\s+kaam|household)\b/;
+
+/**
+ * Answers that are yes/no in context even without "haan"/"nahi":
+ *  - confirm_site ("wahi pichhle hafte wali?") → "wahi" = yes;
+ *  - week_more_sites → "bas yahi", "sirf ek" = no;
+ *  - week_is_construction → naming the work ("sadak ka kaam") answers it.
+ */
+function contextualYesNo(questionKey: string, text: string): boolean | null {
+  const t = ` ${latinText(text)} `;
+  if (questionKey === 'confirm_site' && /\b(wahi|vahi|wohi|vohi|wahin|same)\b/.test(t)) return true;
+  if (questionKey === 'week_more_sites' && /\b(bas|sirf|keval|kewal|yahi|isi|ek\s+hi|ekhi|only)\b/.test(t)) return false;
+  if (questionKey === 'week_is_construction') {
+    const c = CONSTRUCTION_WORDS.test(t);
+    const n = NOT_CONSTRUCTION_WORDS.test(t);
+    if (c !== n) return c;
+  }
+  return null;
+}
+
 export function extractRules(questionKey: string, text: string): Extraction {
   const field = fieldForStep(questionKey);
   const intent = detectIntent(text) ?? undefined;
@@ -40,7 +66,12 @@ export function extractRules(questionKey: string, text: string): Extraction {
     }
     case 'yesno': {
       const p = parseYesNo(text);
-      return { ...base, value: p.value, ambiguous: false, confidence: p.confidence };
+      let value = p.value;
+      // A bare "hmm" is not an answer (he may be thinking): ask again. "ji" alone is a polite yes.
+      // At steps that save or give consent this matters most (SAVE_CONFIRM_STEPS); we apply it everywhere.
+      if (p.weak && !/\b(ji|jee)\b/.test(latinText(text))) value = null;
+      if (value === null) value = contextualYesNo(questionKey, text);
+      return { ...base, value, ambiguous: false, confidence: value === p.value ? p.confidence : 0.75 };
     }
     case 'work_type': {
       const p = parseWorkType(text);

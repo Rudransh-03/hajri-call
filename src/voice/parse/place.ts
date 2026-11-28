@@ -3,7 +3,7 @@
  * village/district, state → 2-letter code, preferred weekly day + time (default Sunday 19:00).
  */
 import { latinText, phonetic } from './normalize';
-import { cleanSpoken, displayName } from './names';
+import { cleanSpoken, displayName, isNonAnswer } from './names';
 import { parseNumberWord } from './numbers';
 
 const STATES: [string, RegExp][] = [
@@ -77,7 +77,7 @@ function canonicalDistrict(word: string): string | null {
 /** "gaon Bihta, zila Patna" → { village: 'Bihta', district: 'Patna' }. */
 export function parseVillage(text: string): { village: string | null; district: string | null } {
   const raw = String(text ?? '').trim();
-  if (!raw) return { village: null, district: null };
+  if (!raw || isNonAnswer(raw)) return { village: null, district: null };
   const parts = raw
     .split(/\s*(?:,|।|\bzila\b|\bzilla\b|\bjila\b|\bjilla\b|\bdistrict\b|ज़िला|जिला|ज़िले|जिले|\baur\b|और)\s*/i)
     .map((p) => cleanSpoken(p, ['zila', 'jila', 'gaon', 'district'], ['zila', 'jila', 'mein', 'me', 'hai', 'gaon']))

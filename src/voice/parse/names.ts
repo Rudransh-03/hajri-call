@@ -152,7 +152,7 @@ export function latinName(s: string): string {
     .trim()
     .split(' ')
     .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .map((w) => (/^[A-Z]{2,5}$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())) // keep acronyms: DLF, NH, MG
     .join(' ');
 }
 
@@ -162,7 +162,39 @@ export function displayName(s: string): string {
 }
 
 /** A person's name from an answer such as "mera naam Ramesh Kumar hai". */
+/** Words that are never a name/site on their own: fillers, interjections, yes/no, "say again". */
+const NON_ANSWER = new Set([
+  'hmm', 'hm', 'hmmm', 'mm', 'uh', 'um', 'umm', 'aa', 'aaa', 'aaaa', 'arre', 'are', 'arey', 'areh', 'oye', 'haan', 'han', 'ha', 'haa', 'ji', 'jee',
+  'nahi', 'nahin', 'na', 'nai', 'ok', 'okay', 'theek', 'thik', 'hai', 'tha', 'hello', 'helo', 'halo', 'hallo', 'haloo', 'kya', 'kyaa', 'kaun',
+  'kaunsa', 'kaunsi', 'phir', 'fir', 'se', 'dobara', 'boliye', 'bolo', 'batao', 'bataiye', 'samajh', 'samjha', 'samjhe', 'aaya', 'aya', 'sorry',
+  'matlab', 'yaar', 'yar', 'bhai', 'bhaiya', 'sir', 'madam', 'abhi', 'ruko', 'ruk', 'wait', 'ek', 'minute', 'second', 'accha', 'achha', 'acha',
+  'sun', 'suno', 'suniye', 'awaz', 'awaaz', 'aawaz', 'aa', 'rahi', 'raha', 'kuch', 'pata', 'malum', 'maloom', 'yaad', 'nahi', 'bas', 'aur',
+  'wahi', 'vahi', 'yahi', 'ye', 'yeh', 'wo', 'woh', 'is', 'us', 'kar', 'karo', 'do', 'de', 'mujhe', 'humko', 'aap', 'tum', 'main', 'mai',
+  'blah', 'bla', 'test', 'testing', 'mic', 'check', 'bola', 'boli', 'bole', 'bolna', 'kaha', 'kahaa', 'suna', 'suno', 'sunai', 'diya', 'aapne', 'apne', 'tumne', 'maine', 'humne', 'ne', 'ji', 'jee',
+]);
+const KEYBOARD_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+
+function isNoiseToken(t: string): boolean {
+  if (!t) return true;
+  if (NON_ANSWER.has(t)) return true;
+  if (/^\d+$/.test(t)) return true;
+  if (/^(h+m+|m+|u+h*|a+h*|e+h*|o+h*)$/.test(t)) return true; // hmm, mmm, uhh, aah
+  if (t.length >= 3 && /^[a-z]+$/.test(t) && KEYBOARD_ROWS.some((r) => r.includes(t))) return true; // asdf, qwer
+  return false;
+}
+
+/**
+ * True when an answer carries no name at all: "pata nahi", "hmm", "kya bola", "asdf", "theek hai".
+ * Such answers must be re-asked, never saved as a name or site.
+ */
+export function isNonAnswer(text: string): boolean {
+  if (isDontKnow(text)) return true;
+  const toks = latinText(String(text ?? '')).split(/[^a-z0-9]+/).filter(Boolean);
+  return toks.length === 0 || toks.every(isNoiseToken);
+}
+
 export function extractPersonName(text: string): string | null {
+  if (isNonAnswer(text)) return null;
   const n = cleanSpoken(text);
   if (!n || !/[\p{L}]/u.test(n)) return null;
   return displayName(n);
@@ -170,6 +202,7 @@ export function extractPersonName(text: string): string | null {
 
 /** A site name from an answer such as "Bailey Road wali site par kaam kiya". */
 export function extractSiteName(text: string): string | null {
+  if (isNonAnswer(text)) return null;
   const n = cleanSpoken(text, ['kaunsi', 'wahi', 'vahi'], ['tha', 'thi']);
   if (!n || !/[\p{L}\p{N}]/u.test(n)) return null;
   return displayName(n);
@@ -177,6 +210,7 @@ export function extractSiteName(text: string): string | null {
 
 /** A contractor name from "Sharma ji", "thekedar ka naam Yadav hai". */
 export function extractContractorName(text: string): string | null {
+  if (isNonAnswer(text)) return null;
   const n = cleanSpoken(text, ['munshi', 'supervisor', 'supervaizar'], ['munshi', 'supervisor']);
   if (!n || !/[\p{L}]/u.test(n)) return null;
   return displayName(n);
