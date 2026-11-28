@@ -221,6 +221,11 @@ S('W21', '"mera code" when he has one → code read twice', lambda i: weekly(i, 
   [('mera code bataiye', ['say:code_read'])])
 S('W22', 'days = 1 → no "other site?" question', lambda i: weekly(i, 'Ramesh Kumar'),
   [('ek din', ['ask:week_site']), ('Bailey Road wali site', ['ask:confirm_site']), ('haan', ['ask:week_is_construction'])])
+S('W24', 'unclear 5 times at the days question → polite end, retry tomorrow, nothing saved (never loops)', lambda i: weekly(i, 'Ramesh Kumar'),
+  [('hmm', ['live']), ('arre', ['live']), ('uh', ['live', 'say:button_fallback']), ('kya', ['live', 'say:button_fallback']),
+   ('pata nahi kya', ['done:dropped', 'say:unclear_end', 'eff:scheduleCall', 'noeff:saveEntry'])])
+S('W25', 'rubbish at the read-back 4 times → polite end, nothing saved', lambda i: weekly(i, 'Ramesh Kumar'),
+  HAPPY + [('kuch bhi', ['live']), ('asdf', ['live']), ('hmm hmm', ['live']), ('blah', ['done:dropped', 'say:unclear_end', 'noeff:saveEntry'])])
 S('W23', '7 days accepted (boundary)', lambda i: weekly(i, 'Ramesh Kumar'), [('saat din', ['ask:week_site'])])
 
 # --- sites / contractors
@@ -280,6 +285,15 @@ S('E04', 'fix this week down to 3 days → below 90 → no summary, goodbye', la
   HAPPY + [('haan', ['ask:eligible_confirm']), ('nahi', ['ask:eligible_which']), ('haan', ['ask:which_wrong']), ('din', ['ask:week_days']),
            ('3', ['ask:readback']), ('haan', ['eff:saveEntry', 'nosay:eligible', 'done:completed'])])
 
+S('E07', 'already past 90 with a code (Irfan) → no "Badhai ho", no summary, the SAME code read again', lambda i: weekly(i, 'Mohammad Irfan'),
+  [('6 din', ['ask:week_site']), ('Kankarbagh market', ['ask:confirm_site']), ('haan', ['live']), ('nahi', ['ask:week_is_construction']),
+   ('haan', ['ask:week_work_type']), ('plaster', ['ask:readback']),
+   ('haan', ['eff:saveEntry', 'say:already_eligible', 'say:code_read', 'nosay:eligible', 'noeff:generateDeclaration', 'done:completed'])],
+  [('same code as before', lambda cid, ids: same_code(cid, ids['W']['Mohammad Irfan']))])
+S('E08', 'Ramesh gets his code, then a second call the same week → same code, no new declaration', lambda i: weekly(i, 'Ramesh Kumar'),
+  HAPPY + [('haan', ['ask:eligible_confirm']), ('haan', ['say:code_read', 'eff:generateDeclaration'])],
+  [('second call: same code', lambda cid, ids: second_call_same_code(ids['W']['Ramesh Kumar']))])
+
 # --- helper review of a disputed record (record_disputed → helper → review call)
 DISPUTE = HAPPY + [('haan', ['ask:eligible_confirm']), ('nahi', ['ask:eligible_which']), ('nahi', ['say:earlier_weeks_review', 'eff:flag'])]
 S('E05', 'older weeks disputed → helper resolves → review call → summary → haan → code', lambda i: weekly(i, 'Ramesh Kumar'), DISPUTE,
@@ -316,6 +330,8 @@ S('O12', '"band karo" during sign-up → confirms, do-not-call, nothing stored',
   [('haan', ['ask:ask_prior']), ('band karo', ['live']), ('haan', ['live']), ('haan', ['noeff:createWorker'])])
 S('O13', 'silence twice during sign-up → ends, nothing stored', NEW('+919812300113'),
   [('haan', ['ask:ask_prior']), ({'silence': True}, ['live']), ({'silence': True}, ['done:dropped', 'noeff:createWorker'])])
+S('O15', 'age answer unclear 4 times → polite end, nothing stored (never loops)', NEW('+919812300115'),
+  ONB[:4] + [('pata nahi', ['ask:repeat_age']), ('hmm', ['live']), ('kya', ['live']), ('arre', ['done:dropped', 'say:unclear_end', 'noeff:createWorker'])])
 S('O14', 'sign-up fully in Devanagari (as Chrome returns speech)', NEW('+919812300114'),
   [('हां', ['ask:ask_prior']), ('नहीं', ['ask:ask_name']), ('संजय यादव', ['ask:ask_father']), ('रामनाथ यादव', ['ask:ask_age']), ('28 साल', ['ask:ask_village']),
    ('दानापुर पटना', ['ask:ask_state', 'text:patna']), ('बिहार', ['ask:ask_slot']), ('रविवार शाम 7 बजे', ['ask:ask_current_site']),
@@ -371,6 +387,8 @@ S('T04', 'angry contractor → apology + never called again', CON, [(None, ['ask
 S('T05', 'contractor silent twice → nothing changes', CON, [(None, ['ask:contractor_batch']), ({'silence': True}, ['live']), ({'silence': True}, ['noeff:contractorAnswer'])])
 S('T06', 'contractor answers only "hmm" → asked again, nothing confirmed', CON,
   [(None, ['ask:contractor_batch']), ('hmm', ['live', 'noeff:contractorAnswer'])])
+S('T07', 'contractor asks a question back ("kaun Suresh? kitne din?") → explained, asked again; then haan confirms', CON,
+  [(None, ['ask:contractor_batch']), ('कौन सुरेश? कितने दिन काम किया?', ['say:contractor_explain', 'ask:contractor_batch', 'noeff:contractorAnswer']), ('haan', ['eff:contractorAnswer', 'done:completed'])])
 
 # --- phone keypad
 S('D01', 'keypad: 6 for days, 1 = haan', lambda i: weekly(i, 'Ramesh Kumar', channel='phone'),
@@ -460,6 +478,24 @@ def merge_check(ids):
     gone = not db(f"SELECT 1 AS x FROM sites WHERE id = '{dup}'")
     ok = st == 200 and m.get('movedEntries', 0) >= 1 and moved == 0 and gone and any('rajapur' in a['alias_spoken'].lower() for a in alias)
     return ok, f'merge → {st} {m}; left on old site={moved}; aliases={alias}'
+
+
+def same_code(cid, worker_id):
+    rows = db(f"SELECT code FROM declarations WHERE worker_id = '{worker_id}'")
+    return len(rows) == 1, f'declarations={rows} (expected exactly the seeded one)'
+
+
+def second_call_same_code(worker_id):
+    first = db(f"SELECT code FROM declarations WHERE worker_id = '{worker_id}'")
+    st, r = http('POST', '/api/call/start', {'flow': 'weekly', 'workerId': worker_id})
+    cid = r.get('callId')
+    for a in ['6 din', 'Bailey Road wali site', 'haan', 'nahi', 'haan', 'chunai', 'haan']:
+        st, r = http('POST', '/api/turn', {'callId': cid, 'text': a, 'stt': 'typed'})
+    keys = [p['key'] for p in r.get('prompts', [])]
+    after = db(f"SELECT code FROM declarations WHERE worker_id = '{worker_id}'")
+    code_line = next((p['text'] for p in r.get('prompts', []) if p['key'] == 'code_read'), '')
+    ok = len(first) == 1 and after == first and 'eligible' not in keys and 'already_eligible' in keys and ', '.join(first[0]['code']) in code_line
+    return ok, f'second call {keys}; declarations before={first} after={after}'
 
 
 def second_call_same_week(ids):

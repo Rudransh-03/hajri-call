@@ -95,7 +95,9 @@ export function devaToLatin(input: string): string {
       }
       // Inherent 'a': dropped at the end of a word (schwa deletion), kept elsewhere.
       const atWordEnd = next === undefined || !DEVA_RE.test(next) || next === '।' || next === '॥';
-      if (!atWordEnd) out += 'a';
+      // …except after a conjunct ending in र/ल/य/व: राजेंद्र → Rajendra, मिश्र → Mishra, शुक्ल → Shukla, सत्य → Satya.
+      const keepFinal = atWordEnd && s[i - 1] === VIRAMA && 'रलयव'.includes(ch);
+      if (!atWordEnd || keepFinal) out += 'a';
       i = j - 1;
       continue;
     }

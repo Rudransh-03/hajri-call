@@ -63,6 +63,22 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
     callDates = [s.calls.first, s.calls.last].filter((d): d is string => !!d);
   }
   const weeks = s.entries;
+  // Trust can only go up after issue (e.g. the contractor said "haan" on his weekly call): show the live level per week.
+  const RANK: Record<Level, number> = { self_declared: 0, coworker_confirmed: 1, contractor_confirmed: 2 };
+  const liveByWeek = new Map<string, Level>();
+  try {
+    for (const e of repo.listEntries(rec.workerId)) {
+      const cur = liveByWeek.get(e.weekStart);
+      if (!cur || RANK[e.level] > RANK[cur]) liveByWeek.set(e.weekStart, e.level);
+    }
+  } catch {
+    /* record withdrawn: snapshot only */
+  }
+  const upgradeOf = (weekStart: string, level: Level): Level | null => {
+    const live = liveByWeek.get(weekStart);
+    return live && RANK[live] > RANK[level] ? live : null;
+  };
+  const upgradedDays = weeks.reduce((n, e) => n + (e.counted && upgradeOf(e.weekStart, e.level) ? e.days : 0), 0);
 
   return (
     <div data-testid={TID.verifyPage} className="mx-auto max-w-md space-y-4">
@@ -114,6 +130,12 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
               <b className="tabular-nums">{s.totals.byLevel[l] ?? 0}</b>
             </li>
           ))}
+          {upgradedDays > 0 && (
+            <li className="flex items-center justify-between text-emerald-800" data-testid="verify-upgraded-since">
+              <span>जारी होने के बाद पुष्टि / Confirmed since issue</span>
+              <b className="tabular-nums">+{upgradedDays}</b>
+            </li>
+          )}
           <li className="flex items-center justify-between border-t border-stone-200 pt-1.5">
             <span>खुले संकेत (जारी करते समय) / Open flags at issue</span>
             <b className="tabular-nums">{s.flags.length}</b>
@@ -142,8 +164,15 @@ export default async function VerifyPage({ params }: { params: Promise<{ code: s
                   {fmtDate(e.weekStart)} – {fmtDate(e.weekEnd, true)}
                 </p>
                 <p className="text-stone-600">{[e.siteDistrict, stateName(e.siteState).en].filter(Boolean).join(', ') || '—'}</p>
-                <div className="mt-1">
-                  <LevelBadge level={e.level} compact />
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  {upgradeOf(e.weekStart, e.level) ? (
+                    <>
+                      <LevelBadge level={upgradeOf(e.weekStart, e.level)!} compact />
+                      <span className="text-xs text-emerald-800">जारी होने के बाद / since issue</span>
+                    </>
+                  ) : (
+                    <LevelBadge level={e.level} compact />
+                  )}
                 </div>
               </div>
               <span className="text-lg font-bold tabular-nums">{e.days} d</span>

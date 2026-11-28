@@ -257,6 +257,15 @@ function toRecord(r: DeclRow): DeclarationRecord {
   };
 }
 
+/**
+ * E34 "same content → same code": compare what the declaration says, not when it was made. The call count
+ * and as-of date change on every call, so they are left out (record_hash still covers the full snapshot).
+ */
+function contentKey(snapshotJson: string): string {
+  const { calls: _calls, asOf: _asOf, ...content } = JSON.parse(snapshotJson) as DeclarationSnapshot;
+  return sha256Hex(JSON.stringify(content));
+}
+
 /** Generate (or re-issue, when nothing changed and the code is still valid) a declaration. Returns the code. */
 export function generate(workerId: string, state?: StateCode): string {
   const db = getDb();
@@ -282,7 +291,7 @@ export function generate(workerId: string, state?: StateCode): string {
   const existing = db
     .prepare('SELECT * FROM declarations WHERE worker_id = ? AND state = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1')
     .get(workerId, snapshot.state, at.toISOString()) as DeclRow | undefined;
-  if (existing && existing.record_hash === recordHash) return existing.code;
+  if (existing && (existing.record_hash === recordHash || contentKey(existing.snapshot_json) === contentKey(snapshotJson))) return existing.code;
 
   let code = newCode();
   for (let i = 0; i < 20 && db.prepare('SELECT 1 FROM declarations WHERE code = ?').get(code); i++) code = newCode();

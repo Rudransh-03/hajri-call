@@ -27,6 +27,9 @@ const STOP = new Set([
 ]);
 const ANGRY = /\b(pareshan|pareshaan|tang|dimag|dimaag|gussa|faltu|bakwas|bakwaas|mat\s+karo|mat\s+karna|band\s+karo|kaun\s+ho|kyun\s+call|kyu\s+call|police)\b/;
 const ALL_WRONG = /\b(sab|sabhi|saare|sare)\s+(galat|jhooth|jhoot|jhuth)\b|\b(koi|kisi)\s+(bhi\s+)?(nahi|nahin)\s+(tha|the|aaya|aaye|aya)\b|\bkoi\s+nahi\b/;
+/** A question back ("kaun Ramesh? kitne din?") is not a dispute: explain and ask again (no names are disputed). */
+const QUESTION = /\b(kaun|kaunsa|kaunsi|kitne|kitna|kitni|kab|kaise|kyun|kyon|kahan|kaha|matlab)\b/;
+const NEGATIVE = /\b(nahi|nahin|nai|nhi|galat|jhooth|jhoot|jhuth|jaanta\s+nahi|janta\s+nahi|pehchanta)\b/;
 const REFUSE = /\b(pata|maloom|malum|yaad)\s+(nahi|nahin)\b|\bnahi\s+(bataunga|batayenge|bata\s+sakta)\b|\bbaad\s+mein\b/;
 
 function batchOf(b: ContractorBatch, i: number): { id: string; name: string }[] {
@@ -133,6 +136,11 @@ export function contractorStep(s: SessionState, input: TurnInput, ctx: DialogCon
   }
   const batch = batchOf(b, (s.draft as unknown as CDraft).batch ?? 0);
   const ids = batch.map((w) => w.id);
+  if ((QUESTION.test(lat) || /[?？]/.test(text)) && !NEGATIVE.test(lat)) {
+    const q = (s.retries.contractor_question = (s.retries.contractor_question ?? 0) + 1);
+    if (q <= 2) return out(s, ctx, [P('contractor_explain')]);
+    return next(s, ctx, [], []); // keeps asking questions: nothing changes for this batch
+  }
   const named = matchBatchNames(text, batch);
   if (named.length) {
     return next(s, ctx, [P('contractor_noted')], [answer(s, ctx, ids.filter((id) => !named.includes(id)), named)]);

@@ -352,9 +352,27 @@ function result(s: SessionState, ctx: DialogContext, say: PromptOut[], effects: 
   };
 }
 
-/** Re-ask the current question. Spec: never more than 2 re-asks, then keypad / buttons. */
+/**
+ * After how many unclear answers at ONE question the call ends politely (E8/E25): the button / keypad
+ * prompt gets two tries, then we stop instead of looping forever and call back tomorrow.
+ */
+const UNCLEAR_END: Record<'days' | 'yesno' | 'choice' | 'text', number> = { days: 5, yesno: 4, choice: 5, text: 4 };
+
+/** Too many unclear answers at one question: end politely; weekly / review calls are retried tomorrow. */
+function unclearEnd(s: SessionState, ctx: DialogContext): StepResult {
+  const effects: Effect[] = [];
+  const workerId = s.workerId ?? ctx.worker?.id;
+  if (s.flow === 'weekly' && workerId) effects.push({ type: 'scheduleCall', workerId, purpose: 'retry', dueAt: addHours(ctx.now, 24), attempt: 2 });
+  if (s.flow === 'review' && workerId) effects.push({ type: 'scheduleCall', workerId, purpose: 'review', dueAt: addHours(ctx.now, 24), attempt: 0 });
+  if (onb(s)) s.draft = {};
+  end(s, 'dropped');
+  return result(s, ctx, [P(workerFlow(s) ? 'unclear_end' : 'unclear_end.onboarding')], effects);
+}
+
+/** Re-ask the current question. Spec: never more than 2 re-asks, then keypad / buttons, then end (UNCLEAR_END). */
 function reask(s: SessionState, ctx: DialogContext, kind: 'days' | 'yesno' | 'choice' | 'text', specific: PromptOut[] = []): StepResult {
   const r = (s.retries[s.step] = (s.retries[s.step] ?? 0) + 1);
+  if (r >= UNCLEAR_END[kind]) return unclearEnd(s, ctx);
   const phone = s.channel === 'phone';
   if (kind === 'days') {
     if (r <= 2) return result(s, ctx, [], [], specific.length ? specific : [P('repeat_simpler')]);
@@ -460,6 +478,21 @@ function afterSave(s: SessionState, ctx: DialogContext, say: PromptOut[], effect
 /** Eligibility path (§4.8) or goodbye, once progress has been spoken. */
 function afterProgress(s: SessionState, ctx: DialogContext, say: PromptOut[], effects: Effect[], total: number): StepResult {
   const age = ctx.worker?.age;
+  const decl = ctx.latestDeclaration;
+  if (s.flow === 'weekly' && total >= TARGET_DAYS && decl && (s.workerId || ctx.worker?.id)) {
+    // Already past 90 with a code (E34): no second "Badhai ho", no summary, no new code on every call.
+    // A valid code is simply read again; an expired one is re-issued (the engine fills code_pending).
+    say.push(P('already_eligible'));
+    end(s, 'completed');
+    if (!decl.expired) return result(s, ctx, [...say, P('code_read', { code: decl.code }), goodbye(ctx)], effects);
+    const workerId = (s.workerId ?? ctx.worker?.id)!;
+    return result(
+      s,
+      ctx,
+      [...say, P('code_pending'), goodbye(ctx)],
+      [...effects, { type: 'generateDeclaration', workerId, ...(ctx.worker?.workState ? { state: ctx.worker.workState } : {}) }],
+    );
+  }
   if (total >= TARGET_DAYS && age != null && age >= 18 && age <= 60 && (s.workerId || ctx.worker?.id)) {
     say.push(P('eligible'), summaryPrompt(s, ctx, total));
     go(s, 'eligible_confirm');

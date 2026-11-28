@@ -167,7 +167,13 @@ async function main() {
     applied.push(...again.applied);
   }
 
-  if (after >= 90 && final.progress.ageEligible !== false) {
+  const keys = (final.prompts ?? []).map((p) => p.key);
+  if (after >= 90 && keys.includes('already_eligible') && !applied.some((r) => r.type === 'generateDeclaration')) {
+    // Already past 90 with a valid code (a re-run on the same data): the call reads the SAME code again, no new one.
+    const read = (final.prompts.find((p) => p.key === 'code_read')?.text ?? '').match(/code hai:\s*([A-Z0-9](?:,\s*[A-Z0-9]){5})/i);
+    const existing = read ? read[1].replace(/[,\s]/g, '') : null;
+    check(!!existing && CODE_RE.test(existing), `already past 90: existing code ${existing} read again, no new code`, 'already_eligible but no code was read out');
+  } else if (after >= 90 && final.progress.ageEligible !== false) {
     const decl = applied.filter((r) => r.type === 'generateDeclaration').at(-1);
     const code = decl?.data?.code;
     check(

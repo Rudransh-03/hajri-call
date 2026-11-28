@@ -260,6 +260,11 @@ export const PROMPTS: Record<string, PromptDef> = {
     en: 'Next names: {names}. Is that all correct? Say yes, or say the name that is wrong.',
   },
   contractor_which: { text: 'Kiska naam galat hai? Naam boliye.', deva: 'किसका नाम गलत है? नाम बोलिए।', en: 'Whose name is wrong? Say the name.' },
+  contractor_explain: {
+    text: 'Hum aapse din nahi poochte. Bas itna bataiye: kya yeh log aapki site par kaam karte the?',
+    deva: 'हम आपसे दिन नहीं पूछते। बस इतना बताइए: क्या ये लोग आपकी साइट पर काम करते थे?',
+    en: 'We never ask you about days. Just tell us: did these people work at your site?',
+  },
   contractor_noted: { text: 'Theek hai, likh liya.', deva: 'ठीक है, लिख लिया।', en: 'OK, noted.' },
   contractor_bye: { text: 'Dhanyavaad {contractor} ji. Samay dene ke liye shukriya.', deva: 'धन्यवाद {contractor} जी। समय देने के लिए शुक्रिया।', en: 'Thank you {contractor} ji, for your time.' },
   contractor_sorry: { text: 'Maaf kijiye, aapko pareshaan kiya. Hum aapko dobara call nahi karenge.', deva: 'माफ़ कीजिए, आपको परेशान किया। हम आपको दोबारा कॉल नहीं करेंगे।', en: "Sorry to bother you. We won't call you again." },
@@ -277,6 +282,22 @@ export const PROMPTS: Record<string, PromptDef> = {
 
   // ───────── day 2: E34 code re-request ─────────
   no_code: { text: 'Abhi aapka koi code nahi bana hai. 90 din poore hone par code milega.', deva: 'अभी आपका कोई कोड नहीं बना है। नब्बे दिन पूरे होने पर कोड मिलेगा।', en: 'You have no code yet. You get a code when you complete 90 days.' },
+  already_eligible: {
+    text: 'Aapke 90 din pehle se poore hain. Aapka code pehle se bana hua hai.',
+    deva: 'आपके नब्बे दिन पहले से पूरे हैं। आपका कोड पहले से बना हुआ है।',
+    en: 'You have already completed 90 days. Your code was already made.',
+  },
+  // ───────── E8/E25: too many unclear answers at one question ─────────
+  unclear_end: {
+    text: 'Maaf kijiye, abhi awaaz saaf nahi aa rahi. Hum kal phir call karenge. Dhanyavaad.',
+    deva: 'माफ़ कीजिए, अभी आवाज़ साफ़ नहीं आ रही। हम कल फिर कॉल करेंगे। धन्यवाद।',
+    en: "Sorry, we can't hear you clearly right now. We'll call again tomorrow. Thank you.",
+  },
+  'unclear_end.onboarding': {
+    text: 'Maaf kijiye, abhi awaaz saaf nahi aa rahi. Kuch bhi save nahi hua. Jab chahein phir missed call dijiye. Dhanyavaad.',
+    deva: 'माफ़ कीजिए, अभी आवाज़ साफ़ नहीं आ रही। कुछ भी सेव नहीं हुआ। जब चाहें फिर मिस्ड कॉल दीजिए। धन्यवाद।',
+    en: "Sorry, we can't hear you clearly right now. Nothing was saved. Give a missed call again whenever you like. Thank you.",
+  },
   /** Placeholder the engine replaces with code_read (or declaration_failed) after generateDeclaration runs. */
   code_pending: { text: '', deva: '', en: '' },
 };

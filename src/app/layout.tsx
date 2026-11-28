@@ -39,7 +39,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <p className="font-semibold">
               बोलो, और आपका काम दर्ज हो जाए। <span className="en">/ Bolo, aur aapka kaam darj ho jaaye.</span>
             </p>
-            <p className="text-stone-500">Hajri Call · prototype · 90-day work record for BOCW labour cards</p>
+            <p className="text-stone-500">Hajri Call · 90-day work record for BOCW labour cards</p>
           </div>
         </footer>
       </body>

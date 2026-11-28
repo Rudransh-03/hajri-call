@@ -77,8 +77,14 @@ type Bubble =
 /** How the mic button turns speech into text on this browser. */
 type MicMode = 'server' | 'browser' | 'none';
 type MicState = 'off' | 'starting' | 'listening' | 'transcribing';
+/** Why speech input is off (micMode 'none'): picks the one persistent banner shown while it stays off. */
+type SpeechOff = 'missing' | 'blocked' | 'denied' | 'nomic';
 
-const NO_SPEECH_MSG = 'Bolne ki suvidha nahi — likhiye / No speech service, please type';
+/** E40: no usable speech recognition here (Firefox, Safari, no mic, mic denied). */
+const NO_SPEECH_MSG = 'Bolne ke liye Google Chrome mein kholiye / To speak, open this page in Google Chrome — you can type or tap below';
+const NO_MIC_MSG = 'Mic nahi mila — neeche likhiye ya button dabaiye / No microphone found: type or tap below';
+const MIC_DENIED_MSG =
+  'Mic ki ijazat nahi mili — address bar mein mic allow kijiye, ya neeche likhiye / Microphone blocked: allow it in the address bar (Google Chrome), or type or tap below';
 const BLOCKED_BROWSER_MSG =
   'Is browser mein bolne ki suvidha band hai — Google Chrome mein kholiye / This browser (e.g. Brave) blocks speech recognition: open this page in Google Chrome. You can still type or tap the buttons.';
 
@@ -210,6 +216,7 @@ export function CallSimulator({
   const [level, setLevel] = useState(0);
   const [interim, setInterim] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  const [speechOff, setSpeechOff] = useState<SpeechOff | null>(null); // null until detected after mount
 
   const callIdRef = useRef<string | null>(null);
   const hintsRef = useRef<string[]>([]);
@@ -243,7 +250,7 @@ export function CallSimulator({
     // speech service, so it always fails with 'network': treat it as unavailable there.
     const sr = !!speechRecognitionCtor() && !isBlockedSpeechBrowser();
     setMicMode(serverStt && PcmRecorder.supported() ? 'server' : sr ? 'browser' : 'none');
-    if (!(serverStt && PcmRecorder.supported()) && !sr && isBlockedSpeechBrowser()) setBanner(BLOCKED_BROWSER_MSG);
+    setSpeechOff(isBlockedSpeechBrowser() ? 'blocked' : 'missing');
     try {
       const m = window.localStorage.getItem('hajri.muted') === '1';
       setMuted(m);
@@ -258,6 +265,14 @@ export function CallSimulator({
     window.speechSynthesis.addEventListener?.('voiceschanged', update);
     return () => window.speechSynthesis.removeEventListener?.('voiceschanged', update);
   }, [serverStt]);
+
+  // When a call goes live, put the cursor in the text box (it only exists once 'live' renders).
+  // With no speech here (E40) typing is the only way to answer, so focus it on touch screens too.
+  useEffect(() => {
+    if (status !== 'live') return;
+    const noSpeech = micMode === 'none' && speechOff !== null;
+    if (noSpeech || window.matchMedia?.('(pointer: fine)').matches) typedRef.current?.focus();
+  }, [status, micMode, speechOff]);
 
   // Idle: the progress panel follows the selected worker (server data, refreshed after each call).
   useEffect(() => {
@@ -303,8 +318,10 @@ export function CallSimulator({
     if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches) typedRef.current?.focus();
   };
 
+  /** Speech just turned out to be unusable here: one persistent banner (by cause) + focus the text box. */
   const showTypedFallback = (reason?: string) => {
-    setBanner(reason ? `${NO_SPEECH_MSG} (${reason})` : NO_SPEECH_MSG);
+    setBanner(null);
+    setSpeechOff(reason === 'mic permission denied' ? 'denied' : reason === 'no microphone' || reason === 'audio-capture' ? 'nomic' : 'missing');
     typedRef.current?.focus();
   };
 
@@ -564,7 +581,8 @@ export function CallSimulator({
           showTypedFallback('mic permission denied');
         } else if (error === 'network') {
           setMicMode('none');
-          setBanner(BLOCKED_BROWSER_MSG);
+          setBanner(null);
+          setSpeechOff('blocked');
           typedRef.current?.focus();
         } else if (error === 'audio-capture' || error === 'language-not-supported') {
           setMicMode('none');
@@ -666,6 +684,17 @@ export function CallSimulator({
   const numberPad = shownChoices.length >= 6 && shownChoices.every((c) => /^\d+$/.test(c.value));
   const displayName = callWorker?.name ?? callTitle;
   const listening = micState === 'listening' || micState === 'starting';
+  const speechOffMsg =
+    micMode !== 'none' || speechOff === null
+      ? null
+      : speechOff === 'blocked'
+        ? BLOCKED_BROWSER_MSG
+        : speechOff === 'denied'
+          ? MIC_DENIED_MSG
+          : speechOff === 'nomic'
+            ? NO_MIC_MSG
+            : NO_SPEECH_MSG;
+  const shownBanner = banner ?? speechOffMsg;
   const micLabel =
     micMode === 'server' ? (serverStt === 'sarvam' ? 'Sarvam' : 'Wispr') : micMode === 'browser' ? 'Browser hi-IN' : 'Typed only';
 
@@ -702,6 +731,7 @@ export function CallSimulator({
             contractorKey={contractorKey}
             setContractorKey={setContractorKey}
             onContractor={startContractorCall}
+            notice={speechOffMsg}
           />
         ) : (
           <>
@@ -730,7 +760,7 @@ export function CallSimulator({
             {code && smsOpen && (
               <div className="absolute inset-x-3 top-11 z-10 animate-bubble-in rounded-2xl bg-stone-900/95 p-3 text-white shadow-xl" role="status">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">SMS · HAJRICALL (simulated)</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">SMS · HAJRICALL</p>
                   <button type="button" onClick={() => setSmsOpen(false)} className="-m-1 rounded p-1 text-stone-300 hover:text-white" aria-label="Close SMS">
                     <CrossIcon />
                   </button>
@@ -765,9 +795,9 @@ export function CallSimulator({
 
             {status === 'live' ? (
               <div className="shrink-0 space-y-2.5 border-t border-stone-200 bg-white px-3 pb-3 pt-2.5">
-                {banner && (
-                  <p role="alert" className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">
-                    {banner}
+                {shownBanner && (
+                  <p role="alert" data-testid="speech-banner" className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">
+                    {shownBanner}
                   </p>
                 )}
                 {shownChoices.length > 0 && (
@@ -913,6 +943,7 @@ export function CallSimulator({
         code={code}
         effects={effects}
         micMode={micMode}
+        speechOff={speechOffMsg !== null}
         micLabel={micLabel}
         ttsOk={ttsOk}
         voiceName={voiceName}
@@ -943,6 +974,7 @@ function IdleScreen(props: {
   contractorKey: string;
   setContractorKey: (v: string) => void;
   onContractor: () => void;
+  notice: string | null;
 }) {
   const { workers, weeks, connecting } = props;
   return (
@@ -951,6 +983,12 @@ function IdleScreen(props: {
         <p className="text-2xl font-extrabold">हाजरी कॉल</p>
         <p className="text-sm text-stone-600">फ़ोन सिम्युलेटर / Phone simulator</p>
       </div>
+
+      {props.notice && (
+        <p role="alert" data-testid="speech-banner" className="mt-4 rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">
+          {props.notice}
+        </p>
+      )}
 
       {props.onReview && (
         <div className="mt-5 space-y-2 rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-4 shadow-sm">
@@ -1217,6 +1255,7 @@ function SidePanel(props: {
   code: string | null;
   effects: EffectResult[];
   micMode: MicMode;
+  speechOff: boolean;
   micLabel: string;
   ttsOk: boolean;
   voiceName: string | null;
@@ -1320,9 +1359,16 @@ function SidePanel(props: {
             )}
           </dd>
         </dl>
-        <p className="mt-3 text-stone-600">
-          Tap the mic and speak (stops after 1.2 s of quiet), or hold it while talking. Typing and the quick buttons always work.
-        </p>
+        {props.speechOff ? (
+          <p className="mt-3 text-stone-600" data-testid="speech-off-help">
+            Speech input is off in this browser: type the answer or tap a quick button (same flow, same rules). To speak, open this page in
+            Google Chrome.
+          </p>
+        ) : (
+          <p className="mt-3 text-stone-600" data-testid="mic-help">
+            Tap the mic and speak (stops after 1.2 s of quiet), or hold it while talking. Typing and the quick buttons always work.
+          </p>
+        )}
         <details className="mt-3">
           <summary className="cursor-pointer font-semibold text-stone-800">Example typed answers (Ramesh, weekly)</summary>
           <p className="mt-2 font-mono text-xs leading-6 text-stone-700">6 → Bailey Road → haan → nahi → haan → chunai → haan → haan</p>
