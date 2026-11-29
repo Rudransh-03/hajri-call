@@ -10,7 +10,7 @@
 
 | | |
 |---|---|
-| **Demo video (≤ 3 min)** | *link added at submission* · shot list and captions: [`docs/demo-video.md`](docs/demo-video.md) |
+| **Demo video (≤ 3 min)** | https://www.youtube.com/watch?v=QQigUhYG0FM · shot list and captions: [`docs/demo-video.md`](docs/demo-video.md) |
 | **Pitch deck (PDF)** | [`docs/deck/Hajri-Call-deck.pdf`](docs/deck/Hajri-Call-deck.pdf) (source: [`docs/deck/deck.html`](docs/deck/deck.html)) |
 | **Public repository** | https://github.com/Rudransh-03/hajri-call |
 | **Design decisions and deviations from the spec** | [`DECISIONS.md`](DECISIONS.md) |
