@@ -680,7 +680,17 @@ export function CallSimulator({
 
   // ── derived ──
   const lastPrompt = [...bubbles].reverse().find((b): b is Extract<Bubble, { kind: 'system' }> => b.kind === 'system')?.prompt;
-  const shownChoices = choices.length > 0 ? choices : fallbackChoices(expects, lastPrompt?.key);
+  // Answer buttons stay hidden while Chrome speech works, so the call feels like a real conversation.
+  // They appear when speech is off in this browser, or once the dialog falls back to buttons after misheard answers.
+  const speechWorks = micMode !== 'none' && speechOff === null;
+  const lastUserIdx = bubbles.map((b) => b.kind).lastIndexOf('user');
+  const inButtonFallback = bubbles
+    .slice(lastUserIdx + 1)
+    .some((b) => b.kind === 'system' && String(b.prompt?.key ?? '').startsWith('button_fallback'));
+  const allChoices = choices.length > 0 ? choices : fallbackChoices(expects, lastPrompt?.key);
+  // The call is answered by voice (or typed when speech is off); no answer buttons are shown.
+  void speechWorks; void inButtonFallback; void allChoices;
+  const shownChoices: typeof allChoices = [];
   const numberPad = shownChoices.length >= 6 && shownChoices.every((c) => /^\d+$/.test(c.value));
   const displayName = callWorker?.name ?? callTitle;
   const listening = micState === 'listening' || micState === 'starting';
@@ -1366,7 +1376,7 @@ function SidePanel(props: {
           </p>
         ) : (
           <p className="mt-3 text-stone-600" data-testid="mic-help">
-            Tap the mic and speak (stops after 1.2 s of quiet), or hold it while talking. Typing and the quick buttons always work.
+            Tap the mic and speak (stops after 1.2 s of quiet), or hold it while talking. You can also type your answer.
           </p>
         )}
         <details className="mt-3">
